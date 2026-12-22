@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Expense Tracker</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #d1d5db;
+      --primary: #2563eb;
+      --credit: #15803d;
+      --debit: #b91c1c;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .app { max-width: 960px; margin: 0 auto; background: var(--card); border-radius: 12px; padding: 20px; box-shadow: 0 6px 24px rgba(0,0,0,0.08); }
+    .app.mobile-frame { max-width: 420px; border: 8px solid #111827; border-radius: 28px; }
+    header { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+    button, select, input { padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 0.95rem; }
+    button { background: var(--primary); color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button.secondary { background: #374151; }
+    button.danger { background: var(--debit); padding: 6px 10px; font-size: 0.85rem; }
+    .tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 16px; }
+    .tabs button { background: #e5e7eb; color: var(--text); }
+    .tabs button.active { background: var(--primary); color: #fff; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .stat { background: #f9fafb; border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .stat small { color: var(--muted); display: block; }
+    .stat strong { font-size: 1.25rem; }
+    .credit { color: var(--credit); font-weight: 600; }
+    .debit { color: var(--debit); font-weight: 600; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { background: #f3f4f6; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff; padding: 0; }
+      .app { box-shadow: none; max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="app">
+    <header>
+      <h1>Expense Tracker</h1>
+      <div class="controls no-print">
+        <button type="button" class="secondary" id="viewToggle">Switch to Mobile View</button>
+        <button type="button" class="secondary" id="exportCsv">Export Excel (CSV)</button>
+        <button type="button" class="secondary" id="exportPrint">Export PDF / Print</button>
+        <button type="button" class="secondary" id="exportPng">Export Image</button>
+      </div>
+    </header>
+
+    <nav class="tabs no-print">
+      <button type="button" class="active" data-tab="entries">Entries</button>
+      <button type="button" data-tab="dashboard">Dashboard</button>
+    </nav>
+
+    <section id="entries" class="panel active">
+      <form id="expenseForm" class="grid no-print">
+        <input type="date" id="date" required />
+        <select id="type" required>
+          <option value="">Type of expense</option>
+          <option>Food</option>
+          <option>Travel</option>
+          <option>Bills</option>
+          <option>Shopping</option>
+          <option>Salary</option>
+          <option>Other</option>
+        </select>
+        <input type="number" id="amount" step="0.01" min="0.01" placeholder="Expense amount" required />
+        <select id="mode" required>
+          <option value="Debit">Debit</option>
+          <option value="Credit">Credit</option>
+        </select>
+        <button type="submit">Save</button>
+      </form>
+
+      <div id="captureArea" class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Type of expense</th>
+              <th>Expense amount</th>
+              <th>Credit / Debit</th>
+              <th class="no-print">Action</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="dashboard" class="panel">
+      <div class="grid">
+        <div class="stat"><small>Total Credit</small><strong id="totalCredit" class="credit">0.00</strong></div>
+        <div class="stat"><small>Total Debit</small><strong id="totalDebit" class="debit">0.00</strong></div>
+        <div class="stat"><small>Net Balance</small><strong id="netBalance">0.00</strong></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "expense_tracker_rows_v1";
+    const app = document.getElementById("app");
+    const form = document.getElementById("expenseForm");
+    const tbody = document.getElementById("tbody");
+    const dateInput = document.getElementById("date");
+    dateInput.valueAsDate = new Date();
+
+    let rows = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+
+    function saveRows() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
+      render();
+    }
+
+    function render() {
+      tbody.innerHTML = "";
+      let credit = 0, debit = 0;
+
+      rows.forEach((r, idx) => {
+        const amt = Number(r.amount) || 0;
+        if (r.mode === "Credit") credit += amt;
+        else debit += amt;
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${r.date}</td>
+          <td>${r.type}</td>
+          <td>${amt.toFixed(2)}</td>
+          <td class="${r.mode === "Credit" ? "credit" : "debit"}">${r.mode}</td>
+          <td class="no-print"><button type="button" class="danger" data-del="${idx}">Delete</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById("totalCredit").textContent = credit.toFixed(2);
+      document.getElementById("totalDebit").textContent = debit.toFixed(2);
+      const net = credit - debit;
+      const netEl = document.getElementById("netBalance");
+      netEl.textContent = net.toFixed(2);
+      netEl.className = net >= 0 ? "credit" : "debit";
+    }
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      rows.unshift({
+        date: dateInput.value,
+        type: document.getElementById("type").value,
+        amount: document.getElementById("amount").value,
+        mode: document.getElementById("mode").value
+      });
+      saveRows();
+      form.reset();
+      dateInput.valueAsDate = new Date();
+    });
+
+    tbody.addEventListener("click", (e) => {
+      const idx = e.target.dataset.del;
+      if (idx !== undefined) {
+        rows.splice(Number(idx), 1);
+        saveRows();
+      }
+    });
+
+    document.querySelectorAll(".tabs button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tabs button").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    const viewToggle = document.getElementById("viewToggle");
+    viewToggle.addEventListener("click", () => {
+      const isMobile = app.classList.toggle("mobile-frame");
+      viewToggle.textContent = isMobile ? "Switch to Desktop View" : "Switch to Mobile View";
+    });
+
+    document.getElementById("exportCsv").addEventListener("click", () => {
+      const header = ["Date", "Type of expense", "Expense amount", "Credit/Debit"];
+      const lines = [header.join(",")].concat(
+        rows.map((r) => [r.date, `"${r.type}"`, r.amount, r.mode].join(","))
+      );
+      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "expenses.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("exportPrint").addEventListener("click", () => window.print());
+
+    document.getElementById("exportPng").addEventListener("click", () => {
+      const area = document.getElementById("captureArea");
+      const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="900" height="${Math.max(220, 70 + rows.length * 36)}">
+          <rect width="100%" height="100%" fill="#ffffff"/>
+          <foreignObject width="100%" height="100%">
+            <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:sans-serif;padding:16px;">
+              ${area.outerHTML}
+            </div>
+          </foreignObject>
+        </svg>`;
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width;
+        canvas.height = img.height;
+        canvas.getContext("2d").drawImage(img, 0, 0);
+        const a = document.createElement("a");
+        a.download = "expenses.png";
+        a.href = canvas.toDataURL("image/png");
+        a.click();
+      };
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    });
+
+    render();
+  </script>
+</body>
+</html>
