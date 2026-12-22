@@ -3,234 +3,379 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Expense Tracker</title>
+  <title>FinOS Enterprise</title>
+  <meta name="theme-color" content="#0f172a" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
-    :root {
-      --bg: #f4f6f9;
-      --card: #ffffff;
-      --text: #1f2937;
-      --muted: #6b7280;
-      --border: #d1d5db;
-      --primary: #2563eb;
-      --credit: #15803d;
-      --debit: #b91c1c;
-    }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
-    .app { max-width: 960px; margin: 0 auto; background: var(--card); border-radius: 12px; padding: 20px; box-shadow: 0 6px 24px rgba(0,0,0,0.08); }
-    .app.mobile-frame { max-width: 420px; border: 8px solid #111827; border-radius: 28px; }
-    header { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-    h1 { margin: 0; font-size: 1.35rem; }
-    .controls { display: flex; flex-wrap: wrap; gap: 8px; }
-    button, select, input { padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 0.95rem; }
-    button { background: var(--primary); color: #fff; border: none; cursor: pointer; font-weight: 600; }
-    button.secondary { background: #374151; }
-    button.danger { background: var(--debit); padding: 6px 10px; font-size: 0.85rem; }
-    .tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 16px; }
-    .tabs button { background: #e5e7eb; color: var(--text); }
-    .tabs button.active { background: var(--primary); color: #fff; }
-    .panel { display: none; }
-    .panel.active { display: block; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
-    .stat { background: #f9fafb; border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
-    .stat small { color: var(--muted); display: block; }
-    .stat strong { font-size: 1.25rem; }
-    .credit { color: var(--credit); font-weight: 600; }
-    .debit { color: var(--debit); font-weight: 600; }
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    th { background: #f3f4f6; }
     @media print {
       .no-print { display: none !important; }
-      body { background: #fff; padding: 0; }
-      .app { box-shadow: none; max-width: 100%; }
+      body { background: #fff !important; }
     }
   </style>
 </head>
-<body>
-  <div id="app" class="app">
-    <header>
-      <h1>Expense Tracker</h1>
-      <div class="controls no-print">
-        <button type="button" class="secondary" id="viewToggle">Switch to Mobile View</button>
-        <button type="button" class="secondary" id="exportCsv">Export Excel (CSV)</button>
-        <button type="button" class="secondary" id="exportPrint">Export PDF / Print</button>
-        <button type="button" class="secondary" id="exportPng">Export Image</button>
-      </div>
-    </header>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+  <div id="root"></div>
 
-    <nav class="tabs no-print">
-      <button type="button" class="active" data-tab="entries">Entries</button>
-      <button type="button" data-tab="dashboard">Dashboard</button>
-    </nav>
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
 
-    <section id="entries" class="panel active">
-      <form id="expenseForm" class="grid no-print">
-        <input type="date" id="date" required />
-        <select id="type" required>
-          <option value="">Type of expense</option>
-          <option>Food</option>
-          <option>Travel</option>
-          <option>Bills</option>
-          <option>Shopping</option>
-          <option>Salary</option>
-          <option>Other</option>
-        </select>
-        <input type="number" id="amount" step="0.01" min="0.01" placeholder="Expense amount" required />
-        <select id="mode" required>
-          <option value="Debit">Debit</option>
-          <option value="Credit">Credit</option>
-        </select>
-        <button type="submit">Save</button>
-      </form>
+    const STORAGE_KEY = "finos_enterprise_v1";
+    const CURRENCIES = {
+      INR: { symbol: "₹", rate: 1 },
+      USD: { symbol: "$", rate: 0.012 },
+      EUR: { symbol: "€", rate: 0.011 },
+      GBP: { symbol: "£", rate: 0.0095 }
+    };
 
-      <div id="captureArea" class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Type of expense</th>
-              <th>Expense amount</th>
-              <th>Credit / Debit</th>
-              <th class="no-print">Action</th>
-            </tr>
-          </thead>
-          <tbody id="tbody"></tbody>
-        </table>
-      </div>
-    </section>
+    const SEED_DATA = [
+      { id: 1, date: "2026-12-01", category: "Salary / Income", mode: "Credit", payment: "Bank Transfer", amount: 85000, notes: "Monthly salary" },
+      { id: 2, date: "2026-12-03", category: "Utilities & Bills", mode: "Debit", payment: "UPI", amount: 4200, notes: "Electricity & fiber" },
+      { id: 3, date: "2026-12-06", category: "Food & Dining", mode: "Debit", payment: "UPI", amount: 2650, notes: "Groceries & coffee" },
+      { id: 4, date: "2026-12-10", category: "Transport", mode: "Debit", payment: "Debit Card", amount: 1800, notes: "Fuel" },
+      { id: 5, date: "2026-12-15", category: "Investments", mode: "Debit", payment: "Auto-Debit", amount: 15000, notes: "Index SIP" }
+    ];
 
-    <section id="dashboard" class="panel">
-      <div class="grid">
-        <div class="stat"><small>Total Credit</small><strong id="totalCredit" class="credit">0.00</strong></div>
-        <div class="stat"><small>Total Debit</small><strong id="totalDebit" class="debit">0.00</strong></div>
-        <div class="stat"><small>Net Balance</small><strong id="netBalance">0.00</strong></div>
-      </div>
-    </section>
-  </div>
-
-  <script>
-    const STORAGE_KEY = "expense_tracker_rows_v1";
-    const app = document.getElementById("app");
-    const form = document.getElementById("expenseForm");
-    const tbody = document.getElementById("tbody");
-    const dateInput = document.getElementById("date");
-    dateInput.valueAsDate = new Date();
-
-    let rows = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-
-    function saveRows() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
-      render();
-    }
-
-    function render() {
-      tbody.innerHTML = "";
-      let credit = 0, debit = 0;
-
-      rows.forEach((r, idx) => {
-        const amt = Number(r.amount) || 0;
-        if (r.mode === "Credit") credit += amt;
-        else debit += amt;
-
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-          <td>${r.date}</td>
-          <td>${r.type}</td>
-          <td>${amt.toFixed(2)}</td>
-          <td class="${r.mode === "Credit" ? "credit" : "debit"}">${r.mode}</td>
-          <td class="no-print"><button type="button" class="danger" data-del="${idx}">Delete</button></td>
-        `;
-        tbody.appendChild(tr);
+    function App() {
+      const [rows, setRows] = useState(() => {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+          return Array.isArray(saved) && saved.length ? saved : SEED_DATA;
+        } catch {
+          return SEED_DATA;
+        }
       });
 
-      document.getElementById("totalCredit").textContent = credit.toFixed(2);
-      document.getElementById("totalDebit").textContent = debit.toFixed(2);
-      const net = credit - debit;
-      const netEl = document.getElementById("netBalance");
-      netEl.textContent = net.toFixed(2);
-      netEl.className = net >= 0 ? "credit" : "debit";
-    }
+      const [tab, setTab] = useState("dashboard");
+      const [currency, setCurrency] = useState("INR");
+      const [dark, setDark] = useState(false);
+      const [mobileFrame, setMobileFrame] = useState(false);
+      const [search, setSearch] = useState("");
+      const [filterMode, setFilterMode] = useState("ALL");
+      const [budgetLimit, setBudgetLimit] = useState(() => Number(localStorage.getItem("finos_budget") || 40000));
 
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      rows.unshift({
-        date: dateInput.value,
-        type: document.getElementById("type").value,
-        amount: document.getElementById("amount").value,
-        mode: document.getElementById("mode").value
+      const [form, setForm] = useState({
+        date: new Date().toISOString().slice(0, 10),
+        category: "Food & Dining",
+        amount: "",
+        mode: "Debit",
+        payment: "UPI",
+        notes: ""
       });
-      saveRows();
-      form.reset();
-      dateInput.valueAsDate = new Date();
-    });
 
-    tbody.addEventListener("click", (e) => {
-      const idx = e.target.dataset.del;
-      if (idx !== undefined) {
-        rows.splice(Number(idx), 1);
-        saveRows();
+      const pieRef = useRef(null);
+      const pieChart = useRef(null);
+      const exportRef = useRef(null);
+
+      useEffect(() => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
+      }, [rows]);
+
+      useEffect(() => {
+        localStorage.setItem("finos_budget", String(budgetLimit));
+      }, [budgetLimit]);
+
+      const curr = CURRENCIES[currency];
+      const fmt = (val) => `${curr.symbol}${(Number(val || 0) * curr.rate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const totals = useMemo(() => {
+        let credit = 0, debit = 0;
+        const byCat = {};
+        rows.forEach((r) => {
+          const amt = Number(r.amount) || 0;
+          if (r.mode === "Credit") credit += amt;
+          else {
+            debit += amt;
+            byCat[r.category] = (byCat[r.category] || 0) + amt;
+          }
+        });
+        return { credit, debit, balance: credit - debit, byCat };
+      }, [rows]);
+
+      useEffect(() => {
+        if (tab !== "dashboard" || !pieRef.current) return;
+        if (pieChart.current) pieChart.current.destroy();
+        const labels = Object.keys(totals.byCat);
+        const values = Object.values(totals.byCat);
+        pieChart.current = new Chart(pieRef.current, {
+          type: "doughnut",
+          data: {
+            labels: labels.length ? labels : ["No Debits"],
+            datasets: [{
+              data: values.length ? values : [1],
+              backgroundColor: ["#2563eb", "#16a34a", "#ea580c", "#9333ea", "#dc2626", "#0891b2"]
+            }]
+          },
+          options: { responsive: true, plugins: { legend: { position: "bottom" } } }
+        });
+        return () => pieChart.current && pieChart.current.destroy();
+      }, [tab, totals, currency]);
+
+      const filteredRows = useMemo(() => {
+        return rows.filter((r) => {
+          const matchesMode = filterMode === "ALL" || r.mode === filterMode;
+          const q = search.trim().toLowerCase();
+          const matchesQuery = !q || r.category.toLowerCase().includes(q) || (r.notes || "").toLowerCase().includes(q) || r.payment.toLowerCase().includes(q);
+          return matchesMode && matchesQuery;
+        });
+      }, [rows, filterMode, search]);
+
+      function handleAdd(e) {
+        e.preventDefault();
+        if (!form.amount || Number(form.amount) <= 0) return;
+        setRows([{ id: Date.now(), ...form, amount: Number(form.amount) }, ...rows]);
+        setForm({ ...form, amount: "", notes: "" });
+        setTab("ledger");
       }
-    });
 
-    document.querySelectorAll(".tabs button").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".tabs button").forEach((b) => b.classList.remove("active"));
-        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
-        btn.classList.add("active");
-        document.getElementById(btn.dataset.tab).classList.add("active");
-      });
-    });
+      function handleDelete(id) {
+        setRows(rows.filter((r) => r.id !== id));
+      }
 
-    const viewToggle = document.getElementById("viewToggle");
-    viewToggle.addEventListener("click", () => {
-      const isMobile = app.classList.toggle("mobile-frame");
-      viewToggle.textContent = isMobile ? "Switch to Desktop View" : "Switch to Mobile View";
-    });
+      function exportCSV() {
+        const headers = ["Date", "Category", "Mode", "Payment", "Amount", "Notes"];
+        const lines = [headers.join(",")].concat(
+          rows.map((r) => [r.date, `"${r.category}"`, r.mode, `"${r.payment}"`, r.amount, `"${(r.notes || "").replace(/"/g, '""')}"`].join(","))
+        );
+        const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "finos-enterprise-ledger.csv";
+        a.click();
+        URL.revokeObjectURL(url);
+      }
 
-    document.getElementById("exportCsv").addEventListener("click", () => {
-      const header = ["Date", "Type of expense", "Expense amount", "Credit/Debit"];
-      const lines = [header.join(",")].concat(
-        rows.map((r) => [r.date, `"${r.type}"`, r.amount, r.mode].join(","))
-      );
-      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "expenses.csv";
-      a.click();
-      URL.revokeObjectURL(url);
-    });
-
-    document.getElementById("exportPrint").addEventListener("click", () => window.print());
-
-    document.getElementById("exportPng").addEventListener("click", () => {
-      const area = document.getElementById("captureArea");
-      const svg = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="900" height="${Math.max(220, 70 + rows.length * 36)}">
+      function exportPNG() {
+        if (!exportRef.current) return;
+        const rect = exportRef.current.getBoundingClientRect();
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.max(800, rect.width)}" height="${Math.max(260, rect.height + 40)}">
           <rect width="100%" height="100%" fill="#ffffff"/>
           <foreignObject width="100%" height="100%">
-            <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:sans-serif;padding:16px;">
-              ${area.outerHTML}
-            </div>
+            <div xmlns="http://www.w3.org/1999/xhtml" style="padding:16px;font-family:sans-serif;">${exportRef.current.outerHTML}</div>
           </foreignObject>
         </svg>`;
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        canvas.width = img.width;
-        canvas.height = img.height;
-        canvas.getContext("2d").drawImage(img, 0, 0);
-        const a = document.createElement("a");
-        a.download = "expenses.png";
-        a.href = canvas.toDataURL("image/png");
-        a.click();
-      };
-      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-    });
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = img.width;
+          canvas.height = img.height;
+          canvas.getContext("2d").drawImage(img, 0, 0);
+          const a = document.createElement("a");
+          a.download = "finos-enterprise-ledger.png";
+          a.href = canvas.toDataURL("image/png");
+          a.click();
+        };
+        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+      }
 
-    render();
+      const budgetPct = Math.min(100, Math.round((totals.debit / Math.max(1, budgetLimit)) * 100));
+
+      return (
+        <div className={dark ? "dark min-h-screen bg-slate-950 text-slate-100 p-3 sm:p-6" : "min-h-screen bg-slate-100 text-slate-900 p-3 sm:p-6"}>
+          <div className={`mx-auto rounded-2xl shadow-xl border transition-all ${dark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200"} ${mobileFrame ? "max-w-[420px] border-[10px] border-slate-800 rounded-[36px]" : "max-w-6xl"}`}>
+            <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800 no-print">
+              <div>
+                <h1 className="text-xl font-bold tracking-tight">FinOS Enterprise</h1>
+                <p className="text-xs text-slate-500 dark:text-slate-400">LocalStorage Ledger • PWA Ready</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select value={currency} onChange={(e) => setCurrency(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-sm bg-transparent">
+                  {Object.keys(CURRENCIES).map((c) => <option key={c} value={c} className="text-slate-900">{c}</option>)}
+                </select>
+                <button onClick={() => setDark(!dark)} className="px-3 py-1.5 rounded-lg text-sm font-medium bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-100">
+                  {dark ? "Light" : "Dark"}
+                </button>
+                <button onClick={() => setMobileFrame(!mobileFrame)} className="px-3 py-1.5 rounded-lg text-sm font-medium bg-blue-600 text-white">
+                  {mobileFrame ? "Desktop View" : "Mobile View"}
+                </button>
+              </div>
+            </header>
+
+            <nav className="flex gap-1 px-5 pt-3 border-b border-slate-200 dark:border-slate-800 overflow-x-auto no-print">
+              {[
+                ["dashboard", "Dashboard"],
+                ["add", "+ Add Entry"],
+                ["ledger", "Ledger & Export"],
+                ["settings", "Budgets & Data"]
+              ].map(([id, label]) => (
+                <button
+                  key={id}
+                  onClick={() => setTab(id)}
+                  className={`px-4 py-2 text-sm font-semibold rounded-t-lg whitespace-nowrap ${tab === id ? "bg-blue-600 text-white" : "text-slate-500 hover:text-slate-900 dark:hover:text-white"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+
+            <main className="p-5">
+              {tab === "dashboard" && (
+                <div className="space-y-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                      <div className="text-xs text-slate-500">Total Credit</div>
+                      <div className="text-2xl font-bold text-emerald-600 mt-1">{fmt(totals.credit)}</div>
+                    </div>
+                    <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                      <div className="text-xs text-slate-500">Total Debit</div>
+                      <div className="text-2xl font-bold text-rose-600 mt-1">{fmt(totals.debit)}</div>
+                    </div>
+                    <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                      <div className="text-xs text-slate-500">Net Balance</div>
+                      <div className={`text-2xl font-bold mt-1 ${totals.balance >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{fmt(totals.balance)}</div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                      <h2 className="font-semibold mb-3">Spending by Category</h2>
+                      <canvas ref={pieRef}></canvas>
+                    </div>
+                    <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
+                      <div>
+                        <h2 className="font-semibold mb-2">Monthly Debit Budget</h2>
+                        <p className="text-sm text-slate-500 mb-4">{fmt(totals.debit)} spent of {fmt(budgetLimit)} ({budgetPct}%)</p>
+                        <div className="w-full h-3 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                          <div className={`h-full ${budgetPct > 90 ? "bg-rose-600" : "bg-blue-600"}`} style={{ width: `${budgetPct}%` }} />
+                        </div>
+                      </div>
+                      <div className="mt-6 flex gap-2 no-print">
+                        <button onClick={exportCSV} className="px-3 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white">Export Excel (CSV)</button>
+                        <button onClick={() => window.print()} className="px-3 py-2 rounded-lg text-sm font-semibold bg-slate-700 text-white">Print / PDF</button>
+                        <button onClick={exportPNG} className="px-3 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white">Export Image</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {tab === "add" && (
+                <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-w-3xl">
+                  <label className="flex flex-col gap-1 text-sm font-medium">
+                    Date
+                    <input type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="px-3 py-2 rounded-lg border text-slate-900" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm font-medium">
+                    Type of Expense
+                    <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="px-3 py-2 rounded-lg border text-slate-900">
+                      <option>Food & Dining</option>
+                      <option>Transport</option>
+                      <option>Utilities & Bills</option>
+                      <option>Shopping</option>
+                      <option>Investments</option>
+                      <option>Salary / Income</option>
+                      <option>Other</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm font-medium">
+                    Expense Amount (Base {CURRENCIES.INR.symbol})
+                    <input type="number" step="0.01" min="0.01" required placeholder="0.00" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="px-3 py-2 rounded-lg border text-slate-900" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm font-medium">
+                    Credit / Debit
+                    <select value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })} className="px-3 py-2 rounded-lg border text-slate-900">
+                      <option value="Debit">Debit</option>
+                      <option value="Credit">Credit</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm font-medium">
+                    Payment Mode
+                    <select value={form.payment} onChange={(e) => setForm({ ...form, payment: e.target.value })} className="px-3 py-2 rounded-lg border text-slate-900">
+                      <option>UPI</option>
+                      <option>Bank Transfer</option>
+                      <option>Debit Card</option>
+                      <option>Credit Card</option>
+                      <option>Cash</option>
+                      <option>Auto-Debit</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm font-medium">
+                    Notes
+                    <input type="text" placeholder="Optional note" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="px-3 py-2 rounded-lg border text-slate-900" />
+                  </label>
+                  <div className="sm:col-span-2 lg:col-span-3">
+                    <button type="submit" className="px-5 py-2.5 rounded-lg font-semibold bg-emerald-600 text-white">Save to Local Storage</button>
+                  </div>
+                </form>
+              )}
+
+              {tab === "ledger" && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap gap-2 justify-between no-print">
+                    <div className="flex flex-wrap gap-2">
+                      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search category or notes..." className="px-3 py-2 rounded-lg border text-sm text-slate-900" />
+                      <select value={filterMode} onChange={(e) => setFilterMode(e.target.value)} className="px-3 py-2 rounded-lg border text-sm text-slate-900">
+                        <option value="ALL">All</option>
+                        <option value="Credit">Credit Only</option>
+                        <option value="Debit">Debit Only</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button onClick={exportCSV} className="px-3 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white">Excel (CSV)</button>
+                      <button onClick={() => window.print()} className="px-3 py-2 rounded-lg text-sm font-semibold bg-slate-700 text-white">PDF / Print</button>
+                      <button onClick={exportPNG} className="px-3 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white">Image</button>
+                    </div>
+                  </div>
+
+                  <div ref={exportRef} className="overflow-x-auto border rounded-xl border-slate-200 dark:border-slate-800">
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-slate-50 dark:bg-slate-800/70">
+                        <tr>
+                          <th className="p-3">Date</th>
+                          <th className="p-3">Type of Expense</th>
+                          <th className="p-3">Payment</th>
+                          <th className="p-3">Notes</th>
+                          <th className="p-3">Amount</th>
+                          <th className="p-3">Credit/Debit</th>
+                          <th className="p-3 no-print">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredRows.map((r) => (
+                          <tr key={r.id} className="border-t border-slate-200 dark:border-slate-800">
+                            <td className="p-3 whitespace-nowrap">{r.date}</td>
+                            <td className="p-3">{r.category}</td>
+                            <td className="p-3">{r.payment}</td>
+                            <td className="p-3 text-slate-500">{r.notes || "-"}</td>
+                            <td className="p-3 font-semibold whitespace-nowrap">{fmt(r.amount)}</td>
+                            <td className={`p-3 font-semibold ${r.mode === "Credit" ? "text-emerald-600" : "text-rose-600"}`}>{r.mode}</td>
+                            <td className="p-3 no-print">
+                              <button onClick={() => handleDelete(r.id)} className="px-2.5 py-1 rounded bg-rose-600 text-white text-xs">Delete</button>
+                            </td>
+                          </tr>
+                        ))}
+                        {!filteredRows.length && (
+                          <tr><td colSpan="7" className="p-6 text-center text-slate-500">No matching entries.</td></tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {tab === "settings" && (
+                <div className="max-w-lg space-y-4">
+                  <label className="flex flex-col gap-1 text-sm font-medium">
+                    Monthly Debit Budget (Base {CURRENCIES.INR.symbol})
+                    <input type="number" min="100" value={budgetLimit} onChange={(e) => setBudgetLimit(Number(e.target.value) || 0)} className="px-3 py-2 rounded-lg border text-slate-900" />
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => setRows(SEED_DATA)} className="px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 text-white">Restore Demo Data</button>
+                    <button onClick={() => { if (confirm("Clear all entries?")) setRows([]); }} className="px-4 py-2 rounded-lg text-sm font-semibold bg-rose-600 text-white">Clear All Local Data</button>
+                  </div>
+                </div>
+              )}
+            </main>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
   </script>
 </body>
 </html>
