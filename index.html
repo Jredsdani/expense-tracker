@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FinOS Enterprise — Analytics & Expense Suite</title>
+  <title>JredsDan Expense Tracker</title>
   <meta name="theme-color" content="#0f172a" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { darkMode: "class" };</script>
@@ -28,7 +28,11 @@
   <script type="text/babel">
     const { useState, useEffect, useMemo, useRef } = React;
 
-    const STORAGE_KEY = "finos_enterprise_v2_monthly";
+    const APP_NAME = "JredsDan Expense Tracker";
+    const STORAGE_PREFIX = "jredsdan_tracker_v3_";
+    const AUTH_USERS_KEY = "jredsdan_users_v3";
+    const AUTH_SESSION_KEY = "jredsdan_session_v3";
+
     const CURRENCIES = {
       INR: { symbol: "₹", rate: 1 },
       USD: { symbol: "$", rate: 0.012 },
@@ -43,12 +47,18 @@
       ["08", "August"], ["09", "September"], ["10", "October"], ["11", "November"], ["12", "December"]
     ];
 
-    const DEFAULT_CATEGORIES = [
-      "Food & Dining", "Transport", "Utilities & Bills", "Shopping", "Rent / Housing",
-      "Healthcare", "Entertainment", "Investments", "Salary / Income", "Tax / Compliance", "Other"
-    ];
+    const DEFAULT_OPTIONS = {
+      categories: [
+        "Food & Dining", "Transport", "Utilities & Bills", "Shopping", "Rent / Housing",
+        "Healthcare", "Entertainment", "Investments", "Salary / Income", "Tax / Compliance", "Other"
+      ],
+      accounts: ["HDFC Salary", "ICICI Card", "UPI Wallet", "Cash Reserve"],
+      paymentModes: ["UPI", "Bank Transfer", "Credit Card", "Debit Card", "Cash", "Auto-Debit"],
+      accountTypes: ["Bank", "Credit Card", "Wallet", "Cash", "Savings"],
+      assetClasses: ["Equity", "Debt", "Commodity", "Mutual Fund", "Crypto"]
+    };
 
-    const EMPTY_STATE = {
+    const EMPTY_DATA = {
       txns: [],
       monthlyArchive: {},
       budgets: {},
@@ -58,24 +68,27 @@
       debts: [],
       holdings: [],
       splits: [],
-      categories: DEFAULT_CATEGORIES
+      subscriptions: [],
+      receipts: [],
+      netWorthLog: [],
+      fxRates: { INR: 1, USD: 0.012, EUR: 0.011, GBP: 0.0095, JPY: 1.82 },
+      rules: [],
+      auditLog: [],
+      options: { ...DEFAULT_OPTIONS }
     };
 
-    const SEED_STATE = {
+    const SAMPLE_DATA = {
       txns: [
         { id: 1, date: "2026-10-01", category: "Salary / Income", mode: "Credit", account: "HDFC Salary", payment: "Bank Transfer", amount: 95000, taxDeductible: false, notes: "October payroll" },
         { id: 2, date: "2026-10-05", category: "Rent / Housing", mode: "Debit", account: "HDFC Salary", payment: "Auto-Debit", amount: 24000, taxDeductible: false, notes: "Apartment rent" },
-        { id: 3, date: "2026-10-12", category: "Food & Dining", mode: "Debit", account: "UPI Wallet", payment: "UPI", amount: 5200, taxDeductible: false, notes: "Groceries & dining" },
-        { id: 4, date: "2026-11-01", category: "Salary / Income", mode: "Credit", account: "HDFC Salary", payment: "Bank Transfer", amount: 95000, taxDeductible: false, notes: "November payroll" },
-        { id: 5, date: "2026-11-04", category: "Utilities & Bills", mode: "Debit", account: "UPI Wallet", payment: "UPI", amount: 4100, taxDeductible: false, notes: "Electricity & fiber" },
-        { id: 6, date: "2026-11-18", category: "Shopping", mode: "Debit", account: "ICICI Card", payment: "Credit Card", amount: 8900, taxDeductible: false, notes: "Winter clothes" },
-        { id: 7, date: "2026-12-01", category: "Salary / Income", mode: "Credit", account: "HDFC Salary", payment: "Bank Transfer", amount: 98000, taxDeductible: false, notes: "December payroll" },
-        { id: 8, date: "2026-12-02", category: "Rent / Housing", mode: "Debit", account: "HDFC Salary", payment: "Auto-Debit", amount: 24000, taxDeductible: false, notes: "Apartment rent" },
-        { id: 9, date: "2026-12-04", category: "Utilities & Bills", mode: "Debit", account: "UPI Wallet", payment: "UPI", amount: 3650, taxDeductible: false, notes: "Electricity + fiber" },
-        { id: 10, date: "2026-12-07", category: "Food & Dining", mode: "Debit", account: "ICICI Card", payment: "Credit Card", amount: 4280, taxDeductible: false, notes: "Groceries & coffee" },
-        { id: 11, date: "2026-12-10", category: "Investments", mode: "Debit", account: "HDFC Salary", payment: "Auto-Debit", amount: 18000, taxDeductible: true, notes: "ELSS & Nifty SIP" },
-        { id: 12, date: "2026-12-14", category: "Transport", mode: "Debit", account: "UPI Wallet", payment: "UPI", amount: 2150, taxDeductible: false, notes: "Fuel & cabs" },
-        { id: 13, date: "2026-12-18", category: "Healthcare", mode: "Debit", account: "ICICI Card", payment: "Debit Card", amount: 1900, taxDeductible: true, notes: "Pharmacy" }
+        { id: 3, date: "2026-11-01", category: "Salary / Income", mode: "Credit", account: "HDFC Salary", payment: "Bank Transfer", amount: 95000, taxDeductible: false, notes: "November payroll" },
+        { id: 4, date: "2026-11-18", category: "Shopping", mode: "Debit", account: "ICICI Card", payment: "Credit Card", amount: 8900, taxDeductible: false, notes: "Winter clothes" },
+        { id: 5, date: "2026-12-01", category: "Salary / Income", mode: "Credit", account: "HDFC Salary", payment: "Bank Transfer", amount: 98000, taxDeductible: false, notes: "December payroll" },
+        { id: 6, date: "2026-12-02", category: "Rent / Housing", mode: "Debit", account: "HDFC Salary", payment: "Auto-Debit", amount: 24000, taxDeductible: false, notes: "Apartment rent" },
+        { id: 7, date: "2026-12-04", category: "Utilities & Bills", mode: "Debit", account: "UPI Wallet", payment: "UPI", amount: 3650, taxDeductible: false, notes: "Electricity + fiber" },
+        { id: 8, date: "2026-12-07", category: "Food & Dining", mode: "Debit", account: "ICICI Card", payment: "Credit Card", amount: 4280, taxDeductible: false, notes: "Groceries & coffee" },
+        { id: 9, date: "2026-12-10", category: "Investments", mode: "Debit", account: "HDFC Salary", payment: "Auto-Debit", amount: 18000, taxDeductible: true, notes: "ELSS & Nifty SIP" },
+        { id: 10, date: "2026-12-14", category: "Transport", mode: "Debit", account: "UPI Wallet", payment: "UPI", amount: 2150, taxDeductible: false, notes: "Fuel & cabs" }
       ],
       monthlyArchive: {},
       budgets: {
@@ -89,22 +102,21 @@
       },
       recurring: [
         { id: 1, name: "Apartment Rent", category: "Rent / Housing", amount: 24000, day: 2, mode: "Debit", active: true },
-        { id: 2, name: "Fiber Broadband", category: "Utilities & Bills", amount: 1199, day: 5, mode: "Debit", active: true },
-        { id: 3, name: "Index SIP", category: "Investments", amount: 15000, day: 10, mode: "Debit", active: true }
+        { id: 2, name: "Fiber Broadband", category: "Utilities & Bills", amount: 1199, day: 5, mode: "Debit", active: true }
       ],
       accounts: [
-        { id: 1, name: "HDFC Salary", type: "Bank", balance: 112000, limit: 0 },
-        { id: 2, name: "ICICI Card", type: "Credit Card", balance: -14200, limit: 150000 },
-        { id: 3, name: "UPI Wallet", type: "Wallet", balance: 6400, limit: 0 },
-        { id: 4, name: "Cash Reserve", type: "Cash", balance: 8500, limit: 0 }
+        { id: 1, name: "HDFC Salary", type: "Bank", details: "A/C ending 4821 • IFSC HDFC0000240", balance: 112000, limit: 0 },
+        { id: 2, name: "ICICI Card", type: "Credit Card", details: "Coral Platinum • Due 18th", balance: -14200, limit: 150000 },
+        { id: 3, name: "UPI Wallet", type: "Wallet", details: "Primary QR wallet", balance: 6400, limit: 0 },
+        { id: 4, name: "Cash Reserve", type: "Cash", details: "Home safe", balance: 8500, limit: 0 }
       ],
       goals: [
         { id: 1, name: "Emergency Fund", target: 300000, saved: 185000, deadline: "2027-06-30" },
         { id: 2, name: "Travel Reserve", target: 120000, saved: 48000, deadline: "2027-11-01" }
       ],
       debts: [
-        { id: 1, name: "Vehicle Loan", principal: 450000, remaining: 290000, apr: 8.9, emi: 11200 },
-        { id: 2, name: "Education Loan", principal: 300000, remaining: 140000, apr: 7.5, emi: 6800 }
+        { id: 1, name: "Vehicle Loan", lender: "HDFC Bank", details: "Account #VL-90211 • Auto-ECS", principal: 450000, remaining: 290000, apr: 8.9, emi: 11200 },
+        { id: 2, name: "Education Loan", lender: "SBI", details: "Account #EL-44102 • Moratorium ended", principal: 300000, remaining: 140000, apr: 7.5, emi: 6800 }
       ],
       holdings: [
         { id: 1, name: "Nifty 50 ETF", assetClass: "Equity", units: 620, avgPrice: 235, currentPrice: 268 },
@@ -113,7 +125,27 @@
       splits: [
         { id: 1, title: "Team Dinner", total: 3600, paidBy: "Me", shares: "Me: 1800, Alex: 1800", settled: false }
       ],
-      categories: DEFAULT_CATEGORIES
+      subscriptions: [
+        { id: 1, service: "Cloud Storage", cost: 199, cycle: "Monthly", nextDate: "2027-01-05" },
+        { id: 2, service: "Music Plan", cost: 119, cycle: "Monthly", nextDate: "2027-01-12" }
+      ],
+      receipts: [
+        { id: 1, title: "Grocery Bill #104", date: "2026-12-07", amount: 4280, note: "Stored metadata in local browser" }
+      ],
+      netWorthLog: [
+        { date: "2026-10-31", worth: 480000 },
+        { date: "2026-11-30", worth: 515000 },
+        { date: "2026-12-23", worth: 552700 }
+      ],
+      fxRates: { INR: 1, USD: 0.012, EUR: 0.011, GBP: 0.0095, JPY: 1.82 },
+      rules: [
+        { id: 1, keyword: "uber", category: "Transport" },
+        { id: 2, keyword: "grocery", category: "Food & Dining" }
+      ],
+      auditLog: [
+        { id: 1, ts: "2026-12-23 09:00", action: "Initialized JredsDan Expense Tracker sample workspace" }
+      ],
+      options: { ...DEFAULT_OPTIONS }
     };
 
     const TABS = [
@@ -127,20 +159,224 @@
       ["investments", "Investments"],
       ["splits", "Splits"],
       ["tax", "Tax & Categories"],
+      ["subscriptions", "Subscriptions"],
+      ["receipts", "Receipts Vault"],
+      ["cashflow", "Cashflow Forecast"],
+      ["fx", "FX & Converter"],
+      ["rules", "Smart Rules"],
+      ["audit", "Audit Log"],
       ["reports", "Reports & Export"],
+      ["customize", "Customize"],
       ["settings", "Settings & Backup"]
     ];
 
-    function App() {
-      const [state, setState] = useState(() => {
-        try {
-          const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
-          if (raw && typeof raw === "object" && Array.isArray(raw.txns)) {
-            return { ...EMPTY_STATE, ...raw };
+    async function hashPassword(password) {
+      const enc = new TextEncoder().encode(password);
+      const buf = await crypto.subtle.digest("SHA-256", enc);
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function ComboSelect({ label, value, onChange, options, onAddOption, placeholder }) {
+      const [customMode, setCustomMode] = useState(false);
+      const [draft, setDraft] = useState("");
+      const list = options || [];
+
+      const commitDraft = () => {
+        const clean = draft.trim();
+        if (!clean) return;
+        if (onAddOption) onAddOption(clean);
+        onChange(clean);
+        setDraft("");
+        setCustomMode(false);
+      };
+
+      return (
+        <div className="flex flex-col gap-1 text-xs font-medium">
+          {label && <span>{label}</span>}
+          {!customMode ? (
+            <div className="flex gap-1">
+              <select
+                value={value}
+                onChange={(e) => {
+                  if (e.target.value === "__ADD_NEW__") {
+                    setCustomMode(true);
+                  } else {
+                    onChange(e.target.value);
+                  }
+                }}
+                className="flex-1 px-2.5 py-2 rounded border text-slate-900 text-sm bg-white"
+              >
+                {list.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                {value && !list.includes(value) && <option value={value}>{value}</option>}
+                <option value="__ADD_NEW__">+ Add / Type custom value...</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => setCustomMode(true)}
+                title="Type a new value"
+                className="px-2.5 py-2 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold shrink-0"
+              >
+                +
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-1">
+              <input
+                type="text"
+                autoFocus
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitDraft(); } }}
+                placeholder={placeholder || "Type new value..."}
+                className="flex-1 px-2.5 py-2 rounded border text-slate-900 text-sm bg-white"
+              />
+              <button type="button" onClick={commitDraft} className="px-2.5 py-2 rounded bg-emerald-600 text-white text-xs font-semibold">Add</button>
+              <button type="button" onClick={() => setCustomMode(false)} className="px-2 py-2 rounded bg-slate-400 text-white text-xs">✕</button>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function AuthGate({ onAuthenticated }) {
+      const [mode, setMode] = useState("login");
+      const [username, setUsername] = useState("");
+      const [password, setPassword] = useState("");
+      const [msg, setMsg] = useState("");
+      const [biometricSupported, setBiometricSupported] = useState(false);
+
+      useEffect(() => {
+        setBiometricSupported(Boolean(window.PublicKeyCredential && window.isSecureContext));
+      }, []);
+
+      const getUsers = () => {
+        try { return JSON.parse(localStorage.getItem(AUTH_USERS_KEY) || "{}"); }
+        catch { return {}; }
+      };
+
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        const u = username.trim().toLowerCase();
+        if (!u || password.length < 4) {
+          setMsg("Enter a username and a password (at least 4 characters).");
+          return;
+        }
+        const hash = await hashPassword(password);
+        const users = getUsers();
+
+        if (mode === "register") {
+          if (users[u]) {
+            setMsg("Username already exists. Switch to Login.");
+            return;
           }
-          return SEED_STATE;
+          users[u] = { hash, createdAt: new Date().toISOString(), bioCredId: null };
+          localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(users));
+          localStorage.setItem(AUTH_SESSION_KEY, u);
+          onAuthenticated(u);
+        } else {
+          if (!users[u] || users[u].hash !== hash) {
+            setMsg("Invalid username or password.");
+            return;
+          }
+          localStorage.setItem(AUTH_SESSION_KEY, u);
+          onAuthenticated(u);
+        }
+      };
+
+      const handleFingerprintLogin = async () => {
+        const u = username.trim().toLowerCase();
+        const users = getUsers();
+        if (!u || !users[u]) {
+          setMsg("Enter your registered username first, then tap Fingerprint.");
+          return;
+        }
+        if (!biometricSupported) {
+          setMsg("Fingerprint/WebAuthn requires HTTPS or a supported biometric device.");
+          return;
+        }
+        try {
+          const challenge = crypto.getRandomValues(new Uint8Array(32));
+          if (!users[u].bioCredId) {
+            const cred = await navigator.credentials.create({
+              publicKey: {
+                challenge,
+                rp: { name: APP_NAME },
+                user: { id: new TextEncoder().encode(u), name: u, displayName: u },
+                pubKeyCredParams: [{ alg: -7, type: "public-key" }, { alg: -257, type: "public-key" }],
+                authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
+                timeout: 60000
+              }
+            });
+            const rawId = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)));
+            users[u].bioCredId = rawId;
+            localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(users));
+            localStorage.setItem(AUTH_SESSION_KEY, u);
+            onAuthenticated(u);
+          } else {
+            const idBytes = Uint8Array.from(atob(users[u].bioCredId), (c) => c.charCodeAt(0));
+            await navigator.credentials.get({
+              publicKey: {
+                challenge,
+                allowCredentials: [{ id: idBytes, type: "public-key" }],
+                userVerification: "required",
+                timeout: 60000
+              }
+            });
+            localStorage.setItem(AUTH_SESSION_KEY, u);
+            onAuthenticated(u);
+          }
+        } catch (err) {
+          setMsg("Fingerprint verification cancelled or unavailable on this browser.");
+        }
+      };
+
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-slate-900 p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 space-y-4">
+            <div>
+              <h1 className="text-xl font-bold text-slate-900">{APP_NAME}</h1>
+              <p className="text-xs text-slate-500 mt-1">Local account vault • Username/Password + WebAuthn Fingerprint</p>
+            </div>
+            <div className="flex gap-2 bg-slate-100 p-1 rounded-lg">
+              <button type="button" onClick={() => { setMode("login"); setMsg(""); }} className={`flex-1 py-1.5 rounded text-sm font-semibold ${mode === "login" ? "bg-blue-600 text-white" : "text-slate-600"}`}>Login</button>
+              <button type="button" onClick={() => { setMode("register"); setMsg(""); }} className={`flex-1 py-1.5 rounded text-sm font-semibold ${mode === "register" ? "bg-blue-600 text-white" : "text-slate-600"}`}>Create Account</button>
+            </div>
+            <form onSubmit={handleSubmit} className="space-y-3">
+              <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Username" className="w-full px-3 py-2.5 rounded-lg border text-sm" required />
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (min 4 chars)" className="w-full px-3 py-2.5 rounded-lg border text-sm" required />
+              <button type="submit" className="w-full py-2.5 rounded-lg bg-emerald-600 text-white font-semibold text-sm">
+                {mode === "register" ? "Create Account & Enter" : "Login"}
+              </button>
+            </form>
+            <button type="button" onClick={handleFingerprintLogin} className="w-full py-2.5 rounded-lg bg-slate-800 text-white font-semibold text-sm">
+              👆 Enroll / Login with Fingerprint (Passkey)
+            </button>
+            {msg && <p className="text-xs text-rose-600 font-medium">{msg}</p>}
+            <p className="text-[11px] text-slate-400">Note: Passkeys require HTTPS (like GitHub Pages) and a biometric-capable device. Passwords are SHA-256 hashed locally.</p>
+          </div>
+        </div>
+      );
+    }
+
+    function App() {
+      const [currentUser, setCurrentUser] = useState(() => localStorage.getItem(AUTH_SESSION_KEY) || "");
+      const [confirmModal, setConfirmModal] = useState(null); // { title, message, onConfirm }
+
+      if (!currentUser) {
+        return <AuthGate onAuthenticated={(u) => setCurrentUser(u)} />;
+      }
+
+      const userKey = STORAGE_PREFIX + currentUser;
+
+      const [data, setData] = useState(() => {
+        try {
+          const raw = JSON.parse(localStorage.getItem(userKey));
+          if (raw && typeof raw === "object" && Array.isArray(raw.txns)) {
+            return { ...EMPTY_DATA, ...raw, options: { ...DEFAULT_OPTIONS, ...(raw.options || {}) } };
+          }
+          return EMPTY_DATA;
         } catch {
-          return SEED_STATE;
+          return EMPTY_DATA;
         }
       });
 
@@ -149,8 +385,6 @@
       const [dark, setDark] = useState(false);
       const [mobileView, setMobileView] = useState(false);
       const [currency, setCurrency] = useState("INR");
-
-      // Search & Date/Month/Year Filters
       const [search, setSearch] = useState("");
       const [modeFilter, setModeFilter] = useState("ALL");
       const [catFilter, setCatFilter] = useState("ALL");
@@ -159,11 +393,10 @@
       const [fromDate, setFromDate] = useState("");
       const [toDate, setToDate] = useState("");
       const [sortBy, setSortBy] = useState("date_desc");
-
       const [editingId, setEditingId] = useState(null);
-      const [newCat, setNewCat] = useState("");
       const [statusMsg, setStatusMsg] = useState("");
 
+      // Forms
       const [txnForm, setTxnForm] = useState({
         date: new Date().toISOString().slice(0, 10),
         category: "Food & Dining",
@@ -174,13 +407,19 @@
         taxDeductible: false,
         notes: ""
       });
-
+      const [budgetForm, setBudgetForm] = useState({ category: "Food & Dining", limit: "" });
+      const [accountForm, setAccountForm] = useState({ name: "", type: "Bank", details: "", balance: "", limit: "" });
+      const [debtForm, setDebtForm] = useState({ name: "", lender: "", details: "", principal: "", remaining: "", apr: "", emi: "" });
       const [goalForm, setGoalForm] = useState({ name: "", target: "", saved: "", deadline: "2027-12-31" });
       const [recForm, setRecForm] = useState({ name: "", category: "Utilities & Bills", amount: "", day: 1, mode: "Debit" });
       const [holdingForm, setHoldingForm] = useState({ name: "", assetClass: "Equity", units: "", avgPrice: "", currentPrice: "" });
       const [splitForm, setSplitForm] = useState({ title: "", total: "", paidBy: "Me", shares: "" });
+      const [subForm, setSubForm] = useState({ service: "", cost: "", cycle: "Monthly", nextDate: "2027-01-15" });
+      const [receiptForm, setReceiptForm] = useState({ title: "", date: new Date().toISOString().slice(0, 10), amount: "", note: "" });
+      const [ruleForm, setRuleForm] = useState({ keyword: "", category: "Food & Dining" });
+      const [customDraft, setCustomDraft] = useState({ bucket: "categories", value: "" });
+      const [fxConvert, setFxConvert] = useState({ amount: "1000", from: "INR", to: "USD" });
 
-      // Refs for all 7 charts
       const bar3dRef = useRef(null);
       const donutRef = useRef(null);
       const lineRef = useRef(null);
@@ -190,466 +429,299 @@
       const budgetBarRef = useRef(null);
       const chartInstances = useRef({});
       const reportRef = useRef(null);
-      const importInputRef = useRef(null);
-
-      // Persist state + monthly archive bucket automatically
-      useEffect(() => {
-        const archive = {};
-        state.txns.forEach((t) => {
-          const ym = (t.date || "").slice(0, 7) || "Unknown";
-          if (!archive[ym]) archive[ym] = [];
-          archive[ym].push(t);
-        });
-        const toSave = { ...state, monthlyArchive: archive };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
-      }, [state]);
+      const importRef = useRef(null);
 
       const notify = (msg) => {
         setStatusMsg(msg);
         setTimeout(() => setStatusMsg(""), 3000);
       };
 
+      const logAudit = (action) => ({ id: Date.now() + Math.random(), ts: new Date().toISOString().slice(0, 16).replace("T", " "), action });
+
+      useEffect(() => {
+        const archive = {};
+        data.txns.forEach((t) => {
+          const ym = (t.date || "").slice(0, 7) || "Unknown";
+          if (!archive[ym]) archive[ym] = [];
+          archive[ym].push(t);
+        });
+        localStorage.setItem(userKey, JSON.stringify({ ...data, monthlyArchive: archive }));
+      }, [data, userKey]);
+
+      const addOptionValue = (bucket, val) => {
+        const clean = String(val || "").trim();
+        if (!clean) return;
+        setData((prev) => {
+          const existing = prev.options?.[bucket] || DEFAULT_OPTIONS[bucket] || [];
+          if (existing.includes(clean)) return prev;
+          return {
+            ...prev,
+            options: { ...prev.options, [bucket]: [...existing, clean] },
+            auditLog: [logAudit(`Added ${bucket} option: ${clean}`), ...prev.auditLog]
+          };
+        });
+        notify(`Added "${clean}" to ${bucket}`);
+      };
+
+      const removeOptionValue = (bucket, val) => {
+        setData((prev) => ({
+          ...prev,
+          options: { ...prev.options, [bucket]: (prev.options?.[bucket] || []).filter((x) => x !== val) }
+        }));
+      };
+
       const curr = CURRENCIES[currency] || CURRENCIES.INR;
-      const fmt = (n) =>
-        `${curr.symbol}${(Number(n || 0) * curr.rate).toLocaleString(undefined, {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2
-        })}`;
+      const fmt = (n) => `${curr.symbol}${(Number(n || 0) * curr.rate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const accountNamesList = useMemo(() => {
+        const fromObjs = data.accounts.map((a) => a.name);
+        const fromOpts = data.options?.accounts || DEFAULT_OPTIONS.accounts;
+        return Array.from(new Set([...fromObjs, ...fromOpts]));
+      }, [data.accounts, data.options]);
 
       const availableYears = useMemo(() => {
         const ys = new Set(["2025", "2026", "2027"]);
-        state.txns.forEach((t) => {
-          const y = (t.date || "").slice(0, 4);
-          if (y) ys.add(y);
-        });
+        data.txns.forEach((t) => { const y = (t.date || "").slice(0, 4); if (y) ys.add(y); });
         return ["ALL", ...Array.from(ys).sort()];
-      }, [state.txns]);
+      }, [data.txns]);
 
-      // Master filtered transactions (powers Ledger, Dashboard KPIs, 7 Charts, and Reports)
       const filteredTxns = useMemo(() => {
         const q = search.trim().toLowerCase();
-        const list = state.txns.filter((t) => {
-          const d = t.date || "";
-          const y = d.slice(0, 4);
-          const m = d.slice(5, 7);
-          if (yearFilter !== "ALL" && y !== yearFilter) return false;
-          if (monthFilter !== "ALL" && m !== monthFilter) return false;
-          if (fromDate && d < fromDate) return false;
-          if (toDate && d > toDate) return false;
-          if (modeFilter !== "ALL" && t.mode !== modeFilter) return false;
-          if (catFilter !== "ALL" && t.category !== catFilter) return false;
-          if (q) {
-            const hay = `${t.date} ${t.category} ${t.account} ${t.payment} ${t.mode} ${t.notes || ""}`.toLowerCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
-        });
-        return list.sort((a, b) => {
-          if (sortBy === "amount_desc") return Number(b.amount) - Number(a.amount);
-          if (sortBy === "amount_asc") return Number(a.amount) - Number(b.amount);
-          if (sortBy === "date_asc") return String(a.date).localeCompare(String(b.date));
-          return String(b.date).localeCompare(String(a.date));
-        });
-      }, [state.txns, search, modeFilter, catFilter, yearFilter, monthFilter, fromDate, toDate, sortBy]);
+        return data.txns
+          .filter((t) => {
+            const d = t.date || "";
+            if (yearFilter !== "ALL" && d.slice(0, 4) !== yearFilter) return false;
+            if (monthFilter !== "ALL" && d.slice(5, 7) !== monthFilter) return false;
+            if (fromDate && d < fromDate) return false;
+            if (toDate && d > toDate) return false;
+            if (modeFilter !== "ALL" && t.mode !== modeFilter) return false;
+            if (catFilter !== "ALL" && t.category !== catFilter) return false;
+            if (q && !JSON.stringify(t).toLowerCase().includes(q)) return false;
+            return true;
+          })
+          .sort((a, b) => {
+            if (sortBy === "amount_desc") return Number(b.amount) - Number(a.amount);
+            if (sortBy === "amount_asc") return Number(a.amount) - Number(b.amount);
+            if (sortBy === "date_asc") return String(a.date).localeCompare(String(b.date));
+            return String(b.date).localeCompare(String(a.date));
+          });
+      }, [data.txns, search, modeFilter, catFilter, yearFilter, monthFilter, fromDate, toDate, sortBy]);
 
       const metrics = useMemo(() => {
         let credit = 0, debit = 0, taxDeductibleTotal = 0;
-        const byCategory = {};
-        const byMonth = {};
-        const byPayment = {};
+        const byCategory = {}, byMonth = {}, byPayment = {};
         filteredTxns.forEach((t) => {
           const amt = Number(t.amount) || 0;
           const m = (t.date || "").slice(0, 7) || "Unknown";
           if (!byMonth[m]) byMonth[m] = { credit: 0, debit: 0 };
           byPayment[t.payment || "Other"] = (byPayment[t.payment || "Other"] || 0) + amt;
-          if (t.mode === "Credit") {
-            credit += amt;
-            byMonth[m].credit += amt;
-          } else {
-            debit += amt;
-            byMonth[m].debit += amt;
+          if (t.mode === "Credit") { credit += amt; byMonth[m].credit += amt; }
+          else {
+            debit += amt; byMonth[m].debit += amt;
             byCategory[t.category] = (byCategory[t.category] || 0) + amt;
             if (t.taxDeductible) taxDeductibleTotal += amt;
           }
         });
-        const accountNet = state.accounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
-        const debtTotal = state.debts.reduce((s, d) => s + (Number(d.remaining) || 0), 0);
-        const portfolioValue = state.holdings.reduce((s, h) => s + (Number(h.units) || 0) * (Number(h.currentPrice) || 0), 0);
+        const accountNet = data.accounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
+        const debtTotal = data.debts.reduce((s, d) => s + (Number(d.remaining) || 0), 0);
+        const portfolioValue = data.holdings.reduce((s, h) => s + (Number(h.units) || 0) * (Number(h.currentPrice) || 0), 0);
         return {
           credit, debit, balance: credit - debit, taxDeductibleTotal,
           byCategory, byMonth, byPayment, accountNet, debtTotal,
           netWorth: accountNet + portfolioValue - debtTotal, portfolioValue
         };
-      }, [filteredTxns, state.accounts, state.debts, state.holdings]);
+      }, [filteredTxns, data.accounts, data.debts, data.holdings]);
 
-      // Helper to render Chart #1: Custom 3D Isometric Bar Chart on Canvas
       function draw3DBarChart(canvas, byMonth, isDark) {
         if (!canvas) return;
         const ctx = canvas.getContext("2d");
         const w = (canvas.width = canvas.parentElement.clientWidth - 24 || 520);
-        const h = (canvas.height = 250);
+        const h = (canvas.height = 240);
         ctx.clearRect(0, 0, w, h);
-
         const months = Object.keys(byMonth).sort();
         const labels = months.length ? months : ["No Data"];
-        const maxVal = Math.max(
-          1,
-          ...months.flatMap((m) => [byMonth[m].credit, byMonth[m].debit])
-        );
-
-        const padL = 50, padB = 42, padT = 26, padR = 24;
-        const plotW = w - padL - padR;
-        const plotH = h - padT - padB;
-        const depth = 12;
-
-        // Gridlines
+        const maxVal = Math.max(1, ...months.flatMap((m) => [byMonth[m].credit, byMonth[m].debit]));
+        const padL = 46, padB = 38, padT = 26, padR = 20;
+        const plotW = w - padL - padR, plotH = h - padT - padB, depth = 11;
         ctx.strokeStyle = isDark ? "#334155" : "#e2e8f0";
-        ctx.lineWidth = 1;
         for (let i = 0; i <= 4; i++) {
           const y = padT + (plotH * i) / 4;
-          ctx.beginPath();
-          ctx.moveTo(padL, y);
-          ctx.lineTo(w - padR, y);
-          ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
         }
-
-        const drawIsoBar = (x, barW, val, frontCol, topCol, sideCol) => {
+        const drawBar = (x, barW, val, f, t, s) => {
           const bh = Math.max(2, (val / maxVal) * plotH);
           const y = padT + plotH - bh;
-          // Front
-          ctx.fillStyle = frontCol;
-          ctx.fillRect(x, y, barW, bh);
-          // Top
-          ctx.fillStyle = topCol;
-          ctx.beginPath();
-          ctx.moveTo(x, y);
-          ctx.lineTo(x + depth, y - depth * 0.6);
-          ctx.lineTo(x + barW + depth, y - depth * 0.6);
-          ctx.lineTo(x + barW, y);
-          ctx.closePath();
-          ctx.fill();
-          // Side
-          ctx.fillStyle = sideCol;
-          ctx.beginPath();
-          ctx.moveTo(x + barW, y);
-          ctx.lineTo(x + barW + depth, y - depth * 0.6);
-          ctx.lineTo(x + barW + depth, y + bh - depth * 0.6);
-          ctx.lineTo(x + barW, y + bh);
-          ctx.closePath();
-          ctx.fill();
+          ctx.fillStyle = f; ctx.fillRect(x, y, barW, bh);
+          ctx.fillStyle = t; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + depth, y - depth * 0.6); ctx.lineTo(x + barW + depth, y - depth * 0.6); ctx.lineTo(x + barW, y); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = s; ctx.beginPath(); ctx.moveTo(x + barW, y); ctx.lineTo(x + barW + depth, y - depth * 0.6); ctx.lineTo(x + barW + depth, y + bh - depth * 0.6); ctx.lineTo(x + barW, y + bh); ctx.closePath(); ctx.fill();
         };
-
         const groupW = plotW / labels.length;
-        const barW = Math.min(28, Math.max(12, groupW * 0.28));
-
-        labels.forEach((m, idx) => {
-          const cx = padL + idx * groupW + groupW / 2;
-          const data = byMonth[m] || { credit: 0, debit: 0 };
-          drawIsoBar(cx - barW - 4, barW, data.credit, "#10b981", "#34d399", "#059669");
-          drawIsoBar(cx + 4, barW, data.debit, "#ef4444", "#f87171", "#dc2626");
-
+        const barW = Math.min(26, Math.max(10, groupW * 0.28));
+        labels.forEach((m, i) => {
+          const cx = padL + i * groupW + groupW / 2;
+          const d = byMonth[m] || { credit: 0, debit: 0 };
+          drawBar(cx - barW - 3, barW, d.credit, "#10b981", "#34d399", "#059669");
+          drawBar(cx + 3, barW, d.debit, "#ef4444", "#f87171", "#dc2626");
           ctx.fillStyle = isDark ? "#cbd5e1" : "#334155";
-          ctx.font = "11px sans-serif";
-          ctx.textAlign = "center";
-          ctx.fillText(m, cx, h - 14);
+          ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+          ctx.fillText(m, cx, h - 12);
         });
-
-        // Legend
-        ctx.font = "11px sans-serif";
-        ctx.fillStyle = "#10b981";
-        ctx.fillRect(padL, 8, 10, 10);
-        ctx.fillStyle = isDark ? "#e2e8f0" : "#1e293b";
-        ctx.textAlign = "left";
-        ctx.fillText("Credit", padL + 14, 17);
-        ctx.fillStyle = "#ef4444";
-        ctx.fillRect(padL + 64, 8, 10, 10);
-        ctx.fillStyle = isDark ? "#e2e8f0" : "#1e293b";
-        ctx.fillText("Debit", padL + 78, 17);
       }
 
-      // Render all 7 charts dynamically on Dashboard or Reports
       useEffect(() => {
         if (tab !== "dashboard" && tab !== "reports") return;
-
         Object.values(chartInstances.current).forEach((c) => c && c.destroy());
         chartInstances.current = {};
-
         draw3DBarChart(bar3dRef.current, metrics.byMonth, dark);
-
-        const catLabels = Object.keys(metrics.byCategory);
-        const catVals = Object.values(metrics.byCategory);
-        const payLabels = Object.keys(metrics.byPayment);
-        const payVals = Object.values(metrics.byPayment);
+        const catLabels = Object.keys(metrics.byCategory), catVals = Object.values(metrics.byCategory);
+        const payLabels = Object.keys(metrics.byPayment), payVals = Object.values(metrics.byPayment);
         const months = Object.keys(metrics.byMonth).sort();
-        const palette = ["#2563eb", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#ec4899", "#84cc16"];
-        const textCol = dark ? "#e2e8f0" : "#334155";
-
-        if (donutRef.current) {
-          chartInstances.current.donut = new Chart(donutRef.current, {
-            type: "doughnut",
-            data: {
-              labels: catLabels.length ? catLabels : ["No Debits"],
-              datasets: [{ data: catVals.length ? catVals : [1], backgroundColor: palette }]
-            },
-            options: { responsive: true, plugins: { legend: { position: "bottom", labels: { color: textCol } } } }
-          });
-        }
-
+        const palette = ["#2563eb", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#ec4899"];
+        const tc = dark ? "#e2e8f0" : "#334155";
+        if (donutRef.current) chartInstances.current.donut = new Chart(donutRef.current, { type: "doughnut", data: { labels: catLabels.length ? catLabels : ["No Debits"], datasets: [{ data: catVals.length ? catVals : [1], backgroundColor: palette }] }, options: { responsive: true, plugins: { legend: { position: "bottom", labels: { color: tc } } } } });
         if (lineRef.current) {
-          let running = 0;
-          const cumData = months.map((m) => {
-            running += metrics.byMonth[m].credit - metrics.byMonth[m].debit;
-            return running;
-          });
-          chartInstances.current.line = new Chart(lineRef.current, {
-            type: "line",
-            data: {
-              labels: months.length ? months : ["No Data"],
-              datasets: [{
-                label: "Cumulative Net Cashflow",
-                data: cumData.length ? cumData : [0],
-                borderColor: "#2563eb",
-                backgroundColor: "rgba(37,99,235,0.15)",
-                fill: true,
-                tension: 0.3
-              }]
-            },
-            options: { responsive: true, plugins: { legend: { labels: { color: textCol } } } }
-          });
+          let run = 0;
+          const cum = months.map((m) => (run += metrics.byMonth[m].credit - metrics.byMonth[m].debit));
+          chartInstances.current.line = new Chart(lineRef.current, { type: "line", data: { labels: months.length ? months : ["No Data"], datasets: [{ label: "Cumulative Net", data: cum.length ? cum : [0], borderColor: "#2563eb", backgroundColor: "rgba(37,99,235,0.15)", fill: true, tension: 0.3 }] }, options: { responsive: true, plugins: { legend: { labels: { color: tc } } } } });
         }
-
-        if (hbarRef.current) {
-          chartInstances.current.hbar = new Chart(hbarRef.current, {
-            type: "bar",
-            data: {
-              labels: catLabels.length ? catLabels : ["No Data"],
-              datasets: [{ label: "Spend", data: catVals.length ? catVals : [0], backgroundColor: "#8b5cf6" }]
-            },
-            options: { indexAxis: "y", responsive: true, plugins: { legend: { display: false } } }
-          });
-        }
-
-        if (radarRef.current) {
-          chartInstances.current.radar = new Chart(radarRef.current, {
-            type: "radar",
-            data: {
-              labels: catLabels.length ? catLabels : ["No Data"],
-              datasets: [{
-                label: "Spending Profile",
-                data: catVals.length ? catVals : [0],
-                backgroundColor: "rgba(239,68,68,0.2)",
-                borderColor: "#ef4444"
-              }]
-            },
-            options: { responsive: true, plugins: { legend: { labels: { color: textCol } } } }
-          });
-        }
-
-        if (polarRef.current) {
-          chartInstances.current.polar = new Chart(polarRef.current, {
-            type: "polarArea",
-            data: {
-              labels: payLabels.length ? payLabels : ["No Data"],
-              datasets: [{ data: payVals.length ? payVals : [1], backgroundColor: palette }]
-            },
-            options: { responsive: true, plugins: { legend: { position: "bottom", labels: { color: textCol } } } }
-          });
-        }
-
+        if (hbarRef.current) chartInstances.current.hbar = new Chart(hbarRef.current, { type: "bar", data: { labels: catLabels.length ? catLabels : ["No Data"], datasets: [{ label: "Spend", data: catVals.length ? catVals : [0], backgroundColor: "#8b5cf6" }] }, options: { indexAxis: "y", responsive: true, plugins: { legend: { display: false } } } });
+        if (radarRef.current) chartInstances.current.radar = new Chart(radarRef.current, { type: "radar", data: { labels: catLabels.length ? catLabels : ["No Data"], datasets: [{ label: "Spending Profile", data: catVals.length ? catVals : [0], backgroundColor: "rgba(239,68,68,0.2)", borderColor: "#ef4444" }] }, options: { responsive: true, plugins: { legend: { labels: { color: tc } } } } });
+        if (polarRef.current) chartInstances.current.polar = new Chart(polarRef.current, { type: "polarArea", data: { labels: payLabels.length ? payLabels : ["No Data"], datasets: [{ data: payVals.length ? payVals : [1], backgroundColor: palette }] }, options: { responsive: true, plugins: { legend: { position: "bottom", labels: { color: tc } } } } });
         if (budgetBarRef.current) {
-          const bCats = Object.keys(state.budgets);
-          chartInstances.current.budget = new Chart(budgetBarRef.current, {
-            type: "bar",
-            data: {
-              labels: bCats.length ? bCats : ["No Budgets"],
-              datasets: [
-                { label: "Budget", data: bCats.length ? bCats.map((c) => state.budgets[c]) : [0], backgroundColor: "#64748b" },
-                { label: "Actual Spend", data: bCats.length ? bCats.map((c) => metrics.byCategory[c] || 0) : [0], backgroundColor: "#f59e0b" }
-              ]
-            },
-            options: { responsive: true, plugins: { legend: { labels: { color: textCol } } } }
-          });
+          const bCats = Object.keys(data.budgets);
+          chartInstances.current.budget = new Chart(budgetBarRef.current, { type: "bar", data: { labels: bCats.length ? bCats : ["No Budgets"], datasets: [{ label: "Budget", data: bCats.length ? bCats.map((c) => data.budgets[c]) : [0], backgroundColor: "#64748b" }, { label: "Actual", data: bCats.length ? bCats.map((c) => metrics.byCategory[c] || 0) : [0], backgroundColor: "#f59e0b" }] }, options: { responsive: true, plugins: { legend: { labels: { color: tc } } } } });
         }
+        return () => Object.values(chartInstances.current).forEach((c) => c && c.destroy());
+      }, [tab, metrics, data.budgets, dark, currency]);
 
-        return () => {
-          Object.values(chartInstances.current).forEach((c) => c && c.destroy());
-        };
-      }, [tab, metrics, state.budgets, dark, currency]);
-
-      function saveTxn(e) {
+      const saveTxn = (e) => {
         e.preventDefault();
         const amt = Number(txnForm.amount);
         if (!amt || amt <= 0) return;
+        let finalCategory = txnForm.category;
+        const lowerNotes = (txnForm.notes || "").toLowerCase();
+        const matchedRule = data.rules.find((r) => r.keyword && lowerNotes.includes(r.keyword.toLowerCase()));
+        if (matchedRule && editingId === null) finalCategory = matchedRule.category;
+
         if (editingId !== null) {
-          setState((s) => ({
+          setData((s) => ({
             ...s,
-            txns: s.txns.map((t) => (t.id === editingId ? { ...txnForm, id: editingId, amount: amt } : t))
+            txns: s.txns.map((t) => (t.id === editingId ? { ...txnForm, category: finalCategory, id: editingId, amount: amt } : t)),
+            auditLog: [logAudit(`Edited transaction #${editingId}`), ...s.auditLog]
           }));
           setEditingId(null);
           notify("Transaction updated");
         } else {
-          const entry = { ...txnForm, id: Date.now(), amount: amt };
-          setState((s) => ({
+          const entry = { ...txnForm, category: finalCategory, id: Date.now(), amount: amt };
+          setData((s) => ({
             ...s,
             txns: [entry, ...s.txns],
-            accounts: s.accounts.map((a) =>
-              a.name === entry.account
-                ? { ...a, balance: Number(a.balance) + (entry.mode === "Credit" ? amt : -amt) }
-                : a
-            )
+            accounts: s.accounts.map((a) => a.name === entry.account ? { ...a, balance: Number(a.balance) + (entry.mode === "Credit" ? amt : -amt) } : a),
+            auditLog: [logAudit(`Saved ${entry.mode} ${amt} (${entry.category})`), ...s.auditLog]
           }));
-          notify("Saved to monthly local storage");
+          notify("Saved to local storage");
         }
         setTxnForm((f) => ({ ...f, amount: "", notes: "", taxDeductible: false }));
-      }
+      };
 
-      function clearAllDataCompletely() {
-        if (!confirm("Permanently wipe ALL data (transactions, budgets, accounts, goals, debts, investments, splits, recurring)?")) return;
-        localStorage.removeItem(STORAGE_KEY);
-        setState(EMPTY_STATE);
-        setSearch("");
-        setYearFilter("ALL");
-        setMonthFilter("ALL");
-        setFromDate("");
-        setToDate("");
-        setModeFilter("ALL");
-        setCatFilter("ALL");
-        setEditingId(null);
-        notify("All data completely cleared");
-      }
+      const requestLoadSampleData = () => {
+        setConfirmModal({
+          title: "Load Sample Data?",
+          message: "This will replace your current workspace records for user \"" + currentUser + "\" with JredsDan sample transactions, accounts, debts, budgets, and reports.",
+          onConfirm: () => {
+            setData({ ...SAMPLE_DATA, auditLog: [logAudit("Loaded sample dataset after confirmation")] });
+            setConfirmModal(null);
+            notify("Sample data loaded");
+          }
+        });
+      };
 
-      function resetDateFilters() {
-        setYearFilter("ALL");
-        setMonthFilter("ALL");
-        setFromDate("");
-        setToDate("");
-        setModeFilter("ALL");
-        setCatFilter("ALL");
-        setSearch("");
-      }
+      const requestClearAllData = () => {
+        setConfirmModal({
+          title: "Clear ALL Data Completely?",
+          message: "This permanently deletes EVERY transaction, account, debt, budget, goal, investment, split, subscription, receipt, and custom option for \"" + currentUser + "\".",
+          onConfirm: () => {
+            localStorage.removeItem(userKey);
+            setData(EMPTY_DATA);
+            setSearch(""); setYearFilter("ALL"); setMonthFilter("ALL"); setFromDate(""); setToDate("");
+            setConfirmModal(null);
+            notify("All data cleared");
+          }
+        });
+      };
 
-      function exportExcel() {
+      const exportExcel = () => {
         if (!window.XLSX) return alert("Excel library unavailable.");
         const ws = XLSX.utils.json_to_sheet(filteredTxns);
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Filtered_Ledger");
-        XLSX.writeFile(wb, `FinOS_${yearFilter}_${monthFilter}.xlsx`);
-      }
+        XLSX.utils.book_append_sheet(wb, ws, "Ledger");
+        XLSX.writeFile(wb, `JredsDan_Expense_Tracker_${yearFilter}_${monthFilter}.xlsx`);
+      };
 
-      function exportPDF() {
+      const exportPDF = () => {
         const jsPDFCtor = window.jspdf?.jsPDF;
         if (!jsPDFCtor) return alert("PDF library unavailable.");
         const doc = new jsPDFCtor();
-        doc.setFontSize(14);
-        doc.text(`FinOS Enterprise Report (${yearFilter}-${monthFilter})`, 14, 16);
-        doc.autoTable({
-          startY: 22,
-          head: [["Date", "Category", "Account", "Mode", "Amount", "Notes"]],
-          body: filteredTxns.map((t) => [t.date, t.category, t.account, t.mode, fmt(t.amount), t.notes || "-"])
-        });
-        doc.save(`FinOS_Report_${yearFilter}_${monthFilter}.pdf`);
-      }
+        doc.text(`${APP_NAME} — Report (${currentUser})`, 14, 16);
+        doc.autoTable({ startY: 22, head: [["Date", "Category", "Account", "Mode", "Amount", "Notes"]], body: filteredTxns.map((t) => [t.date, t.category, t.account, t.mode, fmt(t.amount), t.notes || "-"]) });
+        doc.save(`JredsDan_Report_${yearFilter}_${monthFilter}.pdf`);
+      };
 
-      async function exportImage() {
-        if (!reportRef.current || !window.html2canvas) return alert("Image library unavailable.");
+      const exportImage = async () => {
+        if (!reportRef.current || !window.html2canvas) return alert("Image exporter unavailable.");
         const canvas = await window.html2canvas(reportRef.current, { backgroundColor: dark ? "#0f172a" : "#ffffff" });
-        const link = document.createElement("a");
-        link.download = `FinOS_Snapshot_${yearFilter}_${monthFilter}.png`;
-        link.href = canvas.toDataURL("image/png");
-        link.click();
-      }
-
-      function exportJSON() {
-        const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
-        a.href = url;
-        a.download = "finos-full-backup.json";
+        a.download = `JredsDan_Snapshot_${yearFilter}_${monthFilter}.png`;
+        a.href = canvas.toDataURL("image/png");
         a.click();
-        URL.revokeObjectURL(url);
-      }
-
-      function importJSON(e) {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          try {
-            const parsed = JSON.parse(String(reader.result));
-            setState({ ...EMPTY_STATE, ...parsed });
-            notify("Backup restored");
-          } catch {
-            alert("Invalid JSON file.");
-          }
-        };
-        reader.readAsText(file);
-      }
+      };
 
       const q = search.trim().toLowerCase();
-      const matchSearch = (obj) => !q || JSON.stringify(obj).toLowerCase().includes(q);
+      const matchQ = (obj) => !q || JSON.stringify(obj).toLowerCase().includes(q);
+      const monthlyBurn = data.recurring.reduce((s, r) => s + (r.mode === "Debit" ? Number(r.amount) || 0 : 0), 0) + data.subscriptions.reduce((s, x) => s + (Number(x.cost) || 0), 0);
 
       return (
         <div className={dark ? "dark min-h-screen bg-slate-950 text-slate-100 p-2 sm:p-4" : "min-h-screen bg-slate-100 text-slate-900 p-2 sm:p-4"}>
           <div className={`mx-auto rounded-2xl border shadow-xl overflow-hidden transition-all ${dark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200"} ${mobileView ? "max-w-[430px] border-[10px] border-slate-800 rounded-[36px]" : "max-w-7xl"}`}>
-            {/* Header */}
             <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-900 text-white no-print">
               <div className="flex items-center gap-2">
                 <button onClick={() => setSidebarOpen(!sidebarOpen)} className="px-2.5 py-1.5 rounded bg-slate-800 text-sm">☰</button>
                 <div>
-                  <div className="font-bold text-base leading-tight">FinOS Enterprise v2</div>
-                  <div className="text-[11px] text-slate-400">Monthly Archive • 7 Dynamic Charts • 3D Bar</div>
+                  <div className="font-bold text-base leading-tight">{APP_NAME}</div>
+                  <div className="text-[11px] text-slate-400">User: {currentUser} • 19 Modules • 7 Charts</div>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {statusMsg && <span className="text-xs bg-emerald-600/20 text-emerald-300 px-2.5 py-1 rounded">{statusMsg}</span>}
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Global search (all tabs)..."
-                  className="px-2.5 py-1.5 rounded bg-slate-800 text-white text-xs w-40 sm:w-52 border border-slate-700"
-                />
+                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Global search..." className="px-2.5 py-1.5 rounded bg-slate-800 text-white text-xs w-36 sm:w-48 border border-slate-700" />
                 <select value={currency} onChange={(e) => setCurrency(e.target.value)} className="px-2 py-1.5 rounded bg-slate-800 text-white text-xs border border-slate-700">
                   {Object.keys(CURRENCIES).map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
                 <button onClick={() => setDark(!dark)} className="px-2.5 py-1.5 rounded bg-slate-800 text-xs">{dark ? "Light" : "Dark"}</button>
-                <button onClick={() => setMobileView(!mobileView)} className="px-3 py-1.5 rounded bg-blue-600 text-xs font-semibold">
-                  {mobileView ? "Desktop View" : "Mobile View"}
-                </button>
+                <button onClick={() => setMobileView(!mobileView)} className="px-3 py-1.5 rounded bg-blue-600 text-xs font-semibold">{mobileView ? "Desktop View" : "Mobile View"}</button>
+                <button onClick={() => { localStorage.removeItem(AUTH_SESSION_KEY); setCurrentUser(""); }} className="px-2.5 py-1.5 rounded bg-rose-700 text-xs font-semibold">Logout</button>
               </div>
             </header>
 
-            {/* Universal Filter Bar (Month, Year, From/To Date Range) */}
             <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs no-print">
-              <span className="font-semibold text-slate-500">Filter:</span>
+              <span className="font-semibold text-slate-500">Period:</span>
               <select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="px-2 py-1 rounded border text-slate-900">
                 {availableYears.map((y) => <option key={y} value={y}>{y === "ALL" ? "All Years" : y}</option>)}
               </select>
               <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className="px-2 py-1 rounded border text-slate-900">
-                {MONTHS.map(([val, label]) => <option key={val} value={val}>{label}</option>)}
+                {MONTHS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
-              <label className="flex items-center gap-1">
-                <span>From:</span>
-                <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="px-2 py-1 rounded border text-slate-900" />
-              </label>
-              <label className="flex items-center gap-1">
-                <span>To:</span>
-                <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="px-2 py-1 rounded border text-slate-900" />
-              </label>
-              <button onClick={resetDateFilters} className="px-2.5 py-1 rounded bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold">Reset Filters</button>
-              <span className="ml-auto text-slate-500">{filteredTxns.length} matching records</span>
+              <label className="flex items-center gap-1">From <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="px-2 py-1 rounded border text-slate-900" /></label>
+              <label className="flex items-center gap-1">To <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="px-2 py-1 rounded border text-slate-900" /></label>
+              <button onClick={() => { setYearFilter("ALL"); setMonthFilter("ALL"); setFromDate(""); setToDate(""); setModeFilter("ALL"); setCatFilter("ALL"); setSearch(""); }} className="px-2.5 py-1 rounded bg-slate-200 dark:bg-slate-700 font-semibold">Reset</button>
+              <span className="ml-auto text-slate-500">{filteredTxns.length} records</span>
             </div>
 
             <div className={`flex ${mobileView ? "flex-col" : "flex-col md:flex-row"} min-h-[75vh]`}>
               {sidebarOpen && (
                 <aside className={`no-print border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 p-2 flex ${mobileView ? "overflow-x-auto gap-1" : "flex-row md:flex-col overflow-x-auto md:w-52 gap-1 shrink-0"}`}>
                   {TABS.map(([id, label]) => (
-                    <button
-                      key={id}
-                      onClick={() => setTab(id)}
-                      className={`px-3 py-2 rounded-lg text-left text-sm font-medium whitespace-nowrap ${tab === id ? "bg-blue-600 text-white" : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"}`}
-                    >
-                      {label}
-                    </button>
+                    <button key={id} onClick={() => setTab(id)} className={`px-3 py-2 rounded-lg text-left text-sm font-medium whitespace-nowrap ${tab === id ? "bg-blue-600 text-white" : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"}`}>{label}</button>
                   ))}
                 </aside>
               )}
@@ -659,45 +731,26 @@
                   <div className="space-y-5">
                     {tab === "reports" && (
                       <div className="flex flex-wrap gap-2 no-print">
-                        <button onClick={exportExcel} className="px-4 py-2 rounded bg-emerald-700 text-white text-sm font-semibold">Export Excel (.xlsx)</button>
-                        <button onClick={exportPDF} className="px-4 py-2 rounded bg-rose-600 text-white text-sm font-semibold">Export PDF</button>
-                        <button onClick={exportImage} className="px-4 py-2 rounded bg-indigo-600 text-white text-sm font-semibold">Export Image (PNG)</button>
-                        <button onClick={() => window.print()} className="px-4 py-2 rounded bg-slate-700 text-white text-sm font-semibold">Print Report</button>
+                        <button onClick={exportExcel} className="px-4 py-2 rounded bg-emerald-700 text-white text-sm font-semibold">Excel (.xlsx)</button>
+                        <button onClick={exportPDF} className="px-4 py-2 rounded bg-rose-600 text-white text-sm font-semibold">PDF</button>
+                        <button onClick={exportImage} className="px-4 py-2 rounded bg-indigo-600 text-white text-sm font-semibold">Image (PNG)</button>
+                        <button onClick={() => window.print()} className="px-4 py-2 rounded bg-slate-700 text-white text-sm font-semibold">Print</button>
                       </div>
                     )}
-
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                       <Kpi label="Filtered Credit" value={fmt(metrics.credit)} tone="text-emerald-600" />
                       <Kpi label="Filtered Debit" value={fmt(metrics.debit)} tone="text-rose-600" />
                       <Kpi label="Net Cashflow" value={fmt(metrics.balance)} tone={metrics.balance >= 0 ? "text-emerald-600" : "text-rose-600"} />
                       <Kpi label="Estimated Net Worth" value={fmt(metrics.netWorth)} tone="text-blue-600" />
                     </div>
-
-                    {/* 7 Dynamic Charts */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                      <ChartCard title="1. 3D Bar Chart — Monthly Credit vs Debit">
-                        <canvas ref={bar3dRef}></canvas>
-                      </ChartCard>
-                      <ChartCard title="2. Doughnut — Category Expense Share">
-                        <canvas ref={donutRef}></canvas>
-                      </ChartCard>
-                      <ChartCard title="3. Line — Cumulative Net Cashflow Trend">
-                        <canvas ref={lineRef}></canvas>
-                      </ChartCard>
-                      <ChartCard title="4. Horizontal Bar — Category Spend Ranking">
-                        <canvas ref={hbarRef}></canvas>
-                      </ChartCard>
-                      <ChartCard title="5. Radar — Spending Balance Profile">
-                        <canvas ref={radarRef}></canvas>
-                      </ChartCard>
-                      <ChartCard title="6. Polar Area — Payment Mode Distribution">
-                        <canvas ref={polarRef}></canvas>
-                      </ChartCard>
-                      <div className="lg:col-span-2">
-                        <ChartCard title="7. Grouped Bar — Budget vs Actual Spend">
-                          <canvas ref={budgetBarRef}></canvas>
-                        </ChartCard>
-                      </div>
+                      <ChartCard title="1. 3D Bar Chart — Monthly Credit vs Debit"><canvas ref={bar3dRef}></canvas></ChartCard>
+                      <ChartCard title="2. Doughnut — Category Expense Share"><canvas ref={donutRef}></canvas></ChartCard>
+                      <ChartCard title="3. Line — Cumulative Net Cashflow"><canvas ref={lineRef}></canvas></ChartCard>
+                      <ChartCard title="4. Horizontal Bar — Category Spend"><canvas ref={hbarRef}></canvas></ChartCard>
+                      <ChartCard title="5. Radar — Spending Balance"><canvas ref={radarRef}></canvas></ChartCard>
+                      <ChartCard title="6. Polar Area — Payment Modes"><canvas ref={polarRef}></canvas></ChartCard>
+                      <div className="lg:col-span-2"><ChartCard title="7. Grouped Bar — Budget vs Actual"><canvas ref={budgetBarRef}></canvas></ChartCard></div>
                     </div>
                   </div>
                 )}
@@ -705,43 +758,26 @@
                 {tab === "ledger" && (
                   <div className="space-y-4">
                     <form onSubmit={saveTxn} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-                      <input type="date" required value={txnForm.date} onChange={(e) => setTxnForm({ ...txnForm, date: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
-                      <select value={txnForm.category} onChange={(e) => setTxnForm({ ...txnForm, category: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm">
-                        {state.categories.map((c) => <option key={c}>{c}</option>)}
-                      </select>
-                      <input type="number" step="0.01" min="0.01" required placeholder="Amount" value={txnForm.amount} onChange={(e) => setTxnForm({ ...txnForm, amount: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
-                      <select value={txnForm.mode} onChange={(e) => setTxnForm({ ...txnForm, mode: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm">
-                        <option value="Debit">Debit</option><option value="Credit">Credit</option>
-                      </select>
-                      <input placeholder="Account" list="accList" value={txnForm.account} onChange={(e) => setTxnForm({ ...txnForm, account: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
-                      <datalist id="accList">{state.accounts.map((a) => <option key={a.id} value={a.name} />)}</datalist>
-                      <select value={txnForm.payment} onChange={(e) => setTxnForm({ ...txnForm, payment: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm">
-                        <option>UPI</option><option>Bank Transfer</option><option>Credit Card</option><option>Debit Card</option><option>Cash</option><option>Auto-Debit</option>
-                      </select>
-                      <input placeholder="Notes" value={txnForm.notes} onChange={(e) => setTxnForm({ ...txnForm, notes: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
-                      <div className="flex items-center gap-2">
-                        <label className="flex items-center gap-1 text-xs">
-                          <input type="checkbox" checked={txnForm.taxDeductible} onChange={(e) => setTxnForm({ ...txnForm, taxDeductible: e.target.checked })} /> Tax
-                        </label>
-                        <button type="submit" className="flex-1 py-2 px-3 rounded bg-emerald-600 text-white text-sm font-semibold">{editingId !== null ? "Update" : "Save"}</button>
+                      <label className="flex flex-col gap-1 text-xs font-medium">Date<input type="date" required value={txnForm.date} onChange={(e) => setTxnForm({ ...txnForm, date: e.target.value })} className="px-2.5 py-2 rounded border text-slate-900 text-sm" /></label>
+                      <ComboSelect label="Type of Expense" value={txnForm.category} onChange={(v) => setTxnForm({ ...txnForm, category: v })} options={data.options.categories} onAddOption={(v) => addOptionValue("categories", v)} placeholder="New expense type..." />
+                      <label className="flex flex-col gap-1 text-xs font-medium">Amount (INR base)<input type="number" step="0.01" min="0.01" required placeholder="0.00" value={txnForm.amount} onChange={(e) => setTxnForm({ ...txnForm, amount: e.target.value })} className="px-2.5 py-2 rounded border text-slate-900 text-sm" /></label>
+                      <label className="flex flex-col gap-1 text-xs font-medium">Credit / Debit<select value={txnForm.mode} onChange={(e) => setTxnForm({ ...txnForm, mode: e.target.value })} className="px-2.5 py-2 rounded border text-slate-900 text-sm"><option value="Debit">Debit</option><option value="Credit">Credit</option></select></label>
+                      <ComboSelect label="Account" value={txnForm.account} onChange={(v) => setTxnForm({ ...txnForm, account: v })} options={accountNamesList} onAddOption={(v) => addOptionValue("accounts", v)} placeholder="New account name..." />
+                      <ComboSelect label="Payment Mode" value={txnForm.payment} onChange={(v) => setTxnForm({ ...txnForm, payment: v })} options={data.options.paymentModes} onAddOption={(v) => addOptionValue("paymentModes", v)} placeholder="New payment mode..." />
+                      <label className="flex flex-col gap-1 text-xs font-medium">Notes<input placeholder="Optional note" value={txnForm.notes} onChange={(e) => setTxnForm({ ...txnForm, notes: e.target.value })} className="px-2.5 py-2 rounded border text-slate-900 text-sm" /></label>
+                      <div className="flex items-end gap-2">
+                        <label className="flex items-center gap-1 text-xs pb-2"><input type="checkbox" checked={txnForm.taxDeductible} onChange={(e) => setTxnForm({ ...txnForm, taxDeductible: e.target.checked })} /> Tax</label>
+                        <button type="submit" className="flex-1 py-2.5 px-3 rounded bg-emerald-600 text-white text-sm font-semibold">{editingId !== null ? "Update" : "Save"}</button>
                       </div>
                     </form>
 
                     <div className="flex flex-wrap gap-2 justify-between no-print">
                       <div className="flex flex-wrap gap-2">
-                        <select value={modeFilter} onChange={(e) => setModeFilter(e.target.value)} className="px-2.5 py-1.5 rounded border text-slate-900 text-xs">
-                          <option value="ALL">All Modes</option><option value="Credit">Credit</option><option value="Debit">Debit</option>
-                        </select>
-                        <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="px-2.5 py-1.5 rounded border text-slate-900 text-xs">
-                          <option value="ALL">All Categories</option>
-                          {state.categories.map((c) => <option key={c}>{c}</option>)}
-                        </select>
-                        <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="px-2.5 py-1.5 rounded border text-slate-900 text-xs">
-                          <option value="date_desc">Newest First</option><option value="date_asc">Oldest First</option>
-                          <option value="amount_desc">Amount High→Low</option><option value="amount_asc">Amount Low→High</option>
-                        </select>
+                        <select value={modeFilter} onChange={(e) => setModeFilter(e.target.value)} className="px-2.5 py-1.5 rounded border text-slate-900 text-xs"><option value="ALL">All Modes</option><option value="Credit">Credit</option><option value="Debit">Debit</option></select>
+                        <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="px-2.5 py-1.5 rounded border text-slate-900 text-xs"><option value="ALL">All Categories</option>{data.options.categories.map((c) => <option key={c}>{c}</option>)}</select>
+                        <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="px-2.5 py-1.5 rounded border text-slate-900 text-xs"><option value="date_desc">Newest</option><option value="date_asc">Oldest</option><option value="amount_desc">High→Low</option><option value="amount_asc">Low→High</option></select>
                       </div>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex gap-2">
                         <button onClick={exportExcel} className="px-3 py-1.5 rounded bg-emerald-700 text-white text-xs font-semibold">Excel</button>
                         <button onClick={exportPDF} className="px-3 py-1.5 rounded bg-rose-600 text-white text-xs font-semibold">PDF</button>
                         <button onClick={exportImage} className="px-3 py-1.5 rounded bg-indigo-600 text-white text-xs font-semibold">Image</button>
@@ -751,11 +787,7 @@
                     <div className="overflow-x-auto border rounded-xl border-slate-200 dark:border-slate-800">
                       <table className="w-full text-sm text-left">
                         <thead className="bg-slate-50 dark:bg-slate-800">
-                          <tr>
-                            <th className="p-2.5">Date</th><th className="p-2.5">Category</th><th className="p-2.5">Account</th>
-                            <th className="p-2.5">Payment</th><th className="p-2.5">Amount</th><th className="p-2.5">Cr/Dr</th>
-                            <th className="p-2.5">Notes</th><th className="p-2.5 no-print">Actions</th>
-                          </tr>
+                          <tr><th className="p-2.5">Date</th><th className="p-2.5">Type</th><th className="p-2.5">Account</th><th className="p-2.5">Mode</th><th className="p-2.5">Amount</th><th className="p-2.5">Cr/Dr</th><th className="p-2.5">Notes</th><th className="p-2.5 no-print">Actions</th></tr>
                         </thead>
                         <tbody>
                           {filteredTxns.map((t) => (
@@ -769,11 +801,11 @@
                               <td className="p-2.5 text-slate-500">{t.notes || "-"}</td>
                               <td className="p-2.5 whitespace-nowrap no-print space-x-1">
                                 <button onClick={() => { setEditingId(t.id); setTxnForm({ ...t, amount: String(t.amount) }); }} className="px-2 py-1 rounded bg-amber-500 text-white text-xs">Edit</button>
-                                <button onClick={() => setState((s) => ({ ...s, txns: s.txns.filter((x) => x.id !== t.id) }))} className="px-2 py-1 rounded bg-rose-600 text-white text-xs">Del</button>
+                                <button onClick={() => setData((s) => ({ ...s, txns: s.txns.filter((x) => x.id !== t.id) }))} className="px-2 py-1 rounded bg-rose-600 text-white text-xs">Del</button>
                               </td>
                             </tr>
                           ))}
-                          {!filteredTxns.length && <tr><td colSpan="8" className="p-6 text-center text-slate-500">No records found for the current filters/search.</td></tr>}
+                          {!filteredTxns.length && <tr><td colSpan="8" className="p-6 text-center text-slate-500">No entries match.</td></tr>}
                         </tbody>
                       </table>
                     </div>
@@ -781,21 +813,117 @@
                 )}
 
                 {tab === "budgets" && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {Object.entries(state.budgets).filter(([c]) => !q || c.toLowerCase().includes(q)).map(([cat, limit]) => {
-                      const spent = metrics.byCategory[cat] || 0;
-                      const pct = Math.min(100, Math.round((spent / Math.max(1, limit)) * 100));
-                      return (
-                        <div key={cat} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                          <div className="flex justify-between text-sm font-semibold"><span>{cat}</span><span>{fmt(spent)} / {fmt(limit)}</span></div>
-                          <div className="h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                            <div className={`h-full ${pct > 90 ? "bg-rose-600" : "bg-blue-600"}`} style={{ width: `${pct}%` }} />
+                  <div className="space-y-4">
+                    <form onSubmit={(e) => {
+                      e.preventDefault();
+                      const lim = Number(budgetForm.limit);
+                      if (!budgetForm.category || !lim) return;
+                      setData((s) => ({ ...s, budgets: { ...s.budgets, [budgetForm.category]: lim }, auditLog: [logAudit(`Set budget ${budgetForm.category}: ${lim}`), ...s.auditLog] }));
+                      setBudgetForm({ ...budgetForm, limit: "" });
+                      notify("Budget saved");
+                    }} className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                      <ComboSelect label="Category" value={budgetForm.category} onChange={(v) => setBudgetForm({ ...budgetForm, category: v })} options={data.options.categories} onAddOption={(v) => addOptionValue("categories", v)} />
+                      <label className="flex flex-col gap-1 text-xs font-medium">Monthly Budget Amount<input required type="number" min="1" placeholder="e.g. 10000" value={budgetForm.limit} onChange={(e) => setBudgetForm({ ...budgetForm, limit: e.target.value })} className="px-2.5 py-2 rounded border text-slate-900 text-sm" /></label>
+                      <div className="flex items-end"><button className="w-full py-2.5 rounded bg-blue-600 text-white text-sm font-semibold">Save Budget</button></div>
+                    </form>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {Object.entries(data.budgets).filter(([c]) => !q || c.toLowerCase().includes(q)).map(([cat, limit]) => {
+                        const spent = metrics.byCategory[cat] || 0;
+                        const pct = Math.min(100, Math.round((spent / Math.max(1, limit)) * 100));
+                        return (
+                          <div key={cat} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                            <div className="flex justify-between text-sm font-semibold"><span>{cat}</span><span>{fmt(spent)} / {fmt(limit)}</span></div>
+                            <div className="h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"><div className={`h-full ${pct > 90 ? "bg-rose-600" : "bg-blue-600"}`} style={{ width: `${pct}%` }} /></div>
+                            <div className="flex gap-2 items-center">
+                              <input type="number" value={limit} onChange={(e) => setData((s) => ({ ...s, budgets: { ...s.budgets, [cat]: Number(e.target.value) || 0 } }))} className="px-2.5 py-1 rounded border text-slate-900 text-xs w-36" />
+                              <button onClick={() => setData((s) => { const b = { ...s.budgets }; delete b[cat]; return { ...s, budgets: b }; })} className="px-2 py-1 rounded bg-rose-600 text-white text-xs">Remove</button>
+                            </div>
                           </div>
-                          <input type="number" value={limit} onChange={(e) => setState((s) => ({ ...s, budgets: { ...s.budgets, [cat]: Number(e.target.value) || 0 } }))} className="px-2.5 py-1 rounded border text-slate-900 text-xs w-36" />
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {tab === "accounts" && (
+                  <div className="space-y-4">
+                    <form onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!accountForm.name) return;
+                      const entry = {
+                        id: Date.now(),
+                        name: accountForm.name.trim(),
+                        type: accountForm.type,
+                        details: accountForm.details.trim(),
+                        balance: Number(accountForm.balance) || 0,
+                        limit: Number(accountForm.limit) || 0
+                      };
+                      setData((s) => ({
+                        ...s,
+                        accounts: [entry, ...s.accounts],
+                        options: { ...s.options, accounts: Array.from(new Set([...s.options.accounts, entry.name])) }
+                      }));
+                      setAccountForm({ name: "", type: "Bank", details: "", balance: "", limit: "" });
+                      notify("Account added");
+                    }} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                      <input required placeholder="Account name" value={accountForm.name} onChange={(e) => setAccountForm({ ...accountForm, name: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <ComboSelect value={accountForm.type} onChange={(v) => setAccountForm({ ...accountForm, type: v })} options={data.options.accountTypes} onAddOption={(v) => addOptionValue("accountTypes", v)} />
+                      <input placeholder="Account details (no., IFSC)" value={accountForm.details} onChange={(e) => setAccountForm({ ...accountForm, details: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input required type="number" step="0.01" placeholder="Balance amount" value={accountForm.balance} onChange={(e) => setAccountForm({ ...accountForm, balance: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input type="number" placeholder="Credit limit (opt)" value={accountForm.limit} onChange={(e) => setAccountForm({ ...accountForm, limit: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <button className="px-3 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add Account</button>
+                    </form>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {data.accounts.filter(matchQ).map((a) => (
+                        <div key={a.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1">
+                          <div className="flex justify-between text-xs text-slate-500"><span>{a.type}</span><button onClick={() => setData((s) => ({ ...s, accounts: s.accounts.filter((x) => x.id !== a.id) }))} className="text-rose-600">Delete</button></div>
+                          <div className="font-semibold text-base">{a.name}</div>
+                          <div className="text-xs text-slate-500">{a.details || "No account details"}</div>
+                          <div className={`text-xl font-bold pt-1 ${a.balance >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{fmt(a.balance)}</div>
                         </div>
-                      );
-                    })}
-                    {!Object.keys(state.budgets).length && <p className="text-sm text-slate-500">No budgets saved. Add or restore demo data in Settings.</p>}
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {tab === "debts" && (
+                  <div className="space-y-4">
+                    <form onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!debtForm.name || !debtForm.remaining) return;
+                      const entry = {
+                        id: Date.now(),
+                        name: debtForm.name.trim(),
+                        lender: debtForm.lender.trim(),
+                        details: debtForm.details.trim(),
+                        principal: Number(debtForm.principal) || Number(debtForm.remaining),
+                        remaining: Number(debtForm.remaining),
+                        apr: Number(debtForm.apr) || 0,
+                        emi: Number(debtForm.emi) || 0
+                      };
+                      setData((s) => ({ ...s, debts: [entry, ...s.debts] }));
+                      setDebtForm({ name: "", lender: "", details: "", principal: "", remaining: "", apr: "", emi: "" });
+                      notify("Debt account added");
+                    }} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                      <input required placeholder="Loan / Debt title" value={debtForm.name} onChange={(e) => setDebtForm({ ...debtForm, name: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input placeholder="Lender / Bank" value={debtForm.lender} onChange={(e) => setDebtForm({ ...debtForm, lender: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input placeholder="Account details (Loan #)" value={debtForm.details} onChange={(e) => setDebtForm({ ...debtForm, details: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input type="number" placeholder="Principal amount" value={debtForm.principal} onChange={(e) => setDebtForm({ ...debtForm, principal: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input required type="number" placeholder="Remaining amount" value={debtForm.remaining} onChange={(e) => setDebtForm({ ...debtForm, remaining: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input type="number" step="0.1" placeholder="APR %" value={debtForm.apr} onChange={(e) => setDebtForm({ ...debtForm, apr: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input type="number" placeholder="Monthly EMI" value={debtForm.emi} onChange={(e) => setDebtForm({ ...debtForm, emi: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <button className="px-3 py-2 rounded bg-rose-600 text-white text-sm font-semibold">Add Debt</button>
+                    </form>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {data.debts.filter(matchQ).map((d) => (
+                        <div key={d.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1">
+                          <div className="flex justify-between"><span className="font-semibold">{d.name}</span><button onClick={() => setData((s) => ({ ...s, debts: s.debts.filter((x) => x.id !== d.id) }))} className="text-xs text-rose-600">Delete</button></div>
+                          <div className="text-xs text-slate-500">{d.lender || "Lender"} • {d.details || "No details"}</div>
+                          <div className="text-xs text-slate-500">APR {d.apr}% • EMI {fmt(d.emi)} • Principal {fmt(d.principal)}</div>
+                          <div className="text-xl font-bold text-rose-600 pt-1">Remaining: {fmt(d.remaining)}</div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -804,41 +932,23 @@
                     <form onSubmit={(e) => {
                       e.preventDefault();
                       if (!recForm.name || !recForm.amount) return;
-                      setState((s) => ({ ...s, recurring: [...s.recurring, { ...recForm, id: Date.now(), amount: Number(recForm.amount), active: true }] }));
+                      setData((s) => ({ ...s, recurring: [...s.recurring, { ...recForm, id: Date.now(), amount: Number(recForm.amount), active: true }] }));
                       setRecForm({ name: "", category: "Utilities & Bills", amount: "", day: 1, mode: "Debit" });
                     }} className="grid grid-cols-1 sm:grid-cols-5 gap-2">
                       <input required placeholder="Bill name" value={recForm.name} onChange={(e) => setRecForm({ ...recForm, name: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
-                      <select value={recForm.category} onChange={(e) => setRecForm({ ...recForm, category: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm">
-                        {state.categories.map((c) => <option key={c}>{c}</option>)}
-                      </select>
+                      <ComboSelect value={recForm.category} onChange={(v) => setRecForm({ ...recForm, category: v })} options={data.options.categories} onAddOption={(v) => addOptionValue("categories", v)} />
                       <input required type="number" placeholder="Amount" value={recForm.amount} onChange={(e) => setRecForm({ ...recForm, amount: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
                       <input type="number" min="1" max="31" value={recForm.day} onChange={(e) => setRecForm({ ...recForm, day: Number(e.target.value) })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
                       <button className="px-3 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add Rule</button>
                     </form>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {state.recurring.filter(matchSearch).map((r) => (
+                      {data.recurring.filter(matchQ).map((r) => (
                         <div key={r.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-between items-center">
-                          <div>
-                            <div className="font-semibold">{r.name}</div>
-                            <div className="text-xs text-slate-500">{r.category} • Day {r.day} • {fmt(r.amount)}</div>
-                          </div>
-                          <button onClick={() => setState((s) => ({ ...s, txns: [{ id: Date.now(), date: new Date().toISOString().slice(0, 10), category: r.category, mode: r.mode, account: s.accounts[0]?.name || "Cash", payment: "Auto-Debit", amount: Number(r.amount), taxDeductible: r.category === "Investments", notes: `Recurring: ${r.name}` }, ...s.txns] }))} className="px-3 py-1.5 rounded bg-emerald-600 text-white text-xs font-semibold">Post</button>
+                          <div><div className="font-semibold">{r.name}</div><div className="text-xs text-slate-500">{r.category} • Day {r.day} • {fmt(r.amount)}</div></div>
+                          <button onClick={() => setData((s) => ({ ...s, txns: [{ id: Date.now(), date: new Date().toISOString().slice(0, 10), category: r.category, mode: r.mode, account: accountNamesList[0] || "Cash", payment: "Auto-Debit", amount: Number(r.amount), taxDeductible: false, notes: `Recurring: ${r.name}` }, ...s.txns] }))} className="px-3 py-1.5 rounded bg-emerald-600 text-white text-xs font-semibold">Post</button>
                         </div>
                       ))}
                     </div>
-                  </div>
-                )}
-
-                {tab === "accounts" && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    {state.accounts.filter(matchSearch).map((a) => (
-                      <div key={a.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-                        <div className="text-xs text-slate-500">{a.type}</div>
-                        <div className="font-semibold">{a.name}</div>
-                        <div className={`text-xl font-bold mt-1 ${a.balance >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{fmt(a.balance)}</div>
-                      </div>
-                    ))}
-                    {!state.accounts.length && <p className="text-sm text-slate-500">No accounts saved.</p>}
                   </div>
                 )}
 
@@ -847,7 +957,7 @@
                     <form onSubmit={(e) => {
                       e.preventDefault();
                       if (!goalForm.name || !goalForm.target) return;
-                      setState((s) => ({ ...s, goals: [...s.goals, { id: Date.now(), name: goalForm.name, target: Number(goalForm.target), saved: Number(goalForm.saved) || 0, deadline: goalForm.deadline }] }));
+                      setData((s) => ({ ...s, goals: [...s.goals, { id: Date.now(), name: goalForm.name, target: Number(goalForm.target), saved: Number(goalForm.saved) || 0, deadline: goalForm.deadline }] }));
                       setGoalForm({ name: "", target: "", saved: "", deadline: "2027-12-31" });
                     }} className="grid grid-cols-1 sm:grid-cols-5 gap-2">
                       <input required placeholder="Goal name" value={goalForm.name} onChange={(e) => setGoalForm({ ...goalForm, name: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
@@ -857,12 +967,12 @@
                       <button className="px-3 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add Goal</button>
                     </form>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {state.goals.filter(matchSearch).map((g) => {
+                      {data.goals.filter(matchQ).map((g) => {
                         const pct = Math.min(100, Math.round((g.saved / Math.max(1, g.target)) * 100));
                         return (
                           <div key={g.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
                             <div className="flex justify-between font-semibold"><span>{g.name}</span><span>{pct}%</span></div>
-                            <div className="text-xs text-slate-500">{fmt(g.saved)} of {fmt(g.target)} • Due {g.deadline}</div>
+                            <div className="text-xs text-slate-500">{fmt(g.saved)} / {fmt(g.target)} • {g.deadline}</div>
                             <div className="h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"><div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} /></div>
                           </div>
                         );
@@ -871,36 +981,23 @@
                   </div>
                 )}
 
-                {tab === "debts" && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {state.debts.filter(matchSearch).map((d) => (
-                      <div key={d.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-                        <div className="font-semibold">{d.name}</div>
-                        <div className="text-xs text-slate-500">APR {d.apr}% • EMI {fmt(d.emi)}</div>
-                        <div className="text-xl font-bold text-rose-600 mt-2">Remaining: {fmt(d.remaining)}</div>
-                      </div>
-                    ))}
-                    {!state.debts.length && <p className="text-sm text-slate-500">No debts recorded.</p>}
-                  </div>
-                )}
-
                 {tab === "investments" && (
                   <div className="space-y-4">
                     <form onSubmit={(e) => {
                       e.preventDefault();
                       if (!holdingForm.name || !holdingForm.units) return;
-                      setState((s) => ({ ...s, holdings: [...s.holdings, { id: Date.now(), name: holdingForm.name, assetClass: holdingForm.assetClass, units: Number(holdingForm.units), avgPrice: Number(holdingForm.avgPrice) || 0, currentPrice: Number(holdingForm.currentPrice) || 0 }] }));
+                      setData((s) => ({ ...s, holdings: [...s.holdings, { id: Date.now(), name: holdingForm.name, assetClass: holdingForm.assetClass, units: Number(holdingForm.units), avgPrice: Number(holdingForm.avgPrice) || 0, currentPrice: Number(holdingForm.currentPrice) || 0 }] }));
                       setHoldingForm({ name: "", assetClass: "Equity", units: "", avgPrice: "", currentPrice: "" });
                     }} className="grid grid-cols-1 sm:grid-cols-6 gap-2">
                       <input required placeholder="Asset" value={holdingForm.name} onChange={(e) => setHoldingForm({ ...holdingForm, name: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
-                      <select value={holdingForm.assetClass} onChange={(e) => setHoldingForm({ ...holdingForm, assetClass: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm"><option>Equity</option><option>Debt</option><option>Commodity</option></select>
+                      <ComboSelect value={holdingForm.assetClass} onChange={(v) => setHoldingForm({ ...holdingForm, assetClass: v })} options={data.options.assetClasses} onAddOption={(v) => addOptionValue("assetClasses", v)} />
                       <input required type="number" placeholder="Units" value={holdingForm.units} onChange={(e) => setHoldingForm({ ...holdingForm, units: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
-                      <input type="number" placeholder="Avg Price" value={holdingForm.avgPrice} onChange={(e) => setHoldingForm({ ...holdingForm, avgPrice: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input type="number" placeholder="Avg" value={holdingForm.avgPrice} onChange={(e) => setHoldingForm({ ...holdingForm, avgPrice: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
                       <input type="number" placeholder="CMP" value={holdingForm.currentPrice} onChange={(e) => setHoldingForm({ ...holdingForm, currentPrice: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
-                      <button className="px-3 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add Holding</button>
+                      <button className="px-3 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add</button>
                     </form>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {state.holdings.filter(matchSearch).map((h) => (
+                      {data.holdings.filter(matchQ).map((h) => (
                         <div key={h.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                           <div className="font-semibold">{h.name} <span className="text-xs text-slate-500">({h.assetClass})</span></div>
                           <div className="text-sm mt-1">Value: <b>{fmt(h.units * h.currentPrice)}</b> • Cost: {fmt(h.units * h.avgPrice)}</div>
@@ -915,24 +1012,19 @@
                     <form onSubmit={(e) => {
                       e.preventDefault();
                       if (!splitForm.title || !splitForm.total) return;
-                      setState((s) => ({ ...s, splits: [{ id: Date.now(), ...splitForm, total: Number(splitForm.total), settled: false }, ...s.splits] }));
+                      setData((s) => ({ ...s, splits: [{ id: Date.now(), ...splitForm, total: Number(splitForm.total), settled: false }, ...s.splits] }));
                       setSplitForm({ title: "", total: "", paidBy: "Me", shares: "" });
                     }} className="grid grid-cols-1 sm:grid-cols-5 gap-2">
                       <input required placeholder="Event" value={splitForm.title} onChange={(e) => setSplitForm({ ...splitForm, title: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
                       <input required type="number" placeholder="Total" value={splitForm.total} onChange={(e) => setSplitForm({ ...splitForm, total: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
                       <input placeholder="Paid by" value={splitForm.paidBy} onChange={(e) => setSplitForm({ ...splitForm, paidBy: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
-                      <input placeholder="Shares note" value={splitForm.shares} onChange={(e) => setSplitForm({ ...splitForm, shares: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input placeholder="Shares" value={splitForm.shares} onChange={(e) => setSplitForm({ ...splitForm, shares: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
                       <button className="px-3 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add Split</button>
                     </form>
-                    {state.splits.filter(matchSearch).map((sp) => (
+                    {data.splits.filter(matchQ).map((sp) => (
                       <div key={sp.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-between items-center">
-                        <div>
-                          <div className="font-semibold">{sp.title} — {fmt(sp.total)}</div>
-                          <div className="text-xs text-slate-500">Paid by {sp.paidBy} • {sp.shares || "Equal split"}</div>
-                        </div>
-                        <button onClick={() => setState((s) => ({ ...s, splits: s.splits.map((x) => x.id === sp.id ? { ...x, settled: !x.settled } : x) }))} className={`px-3 py-1 rounded text-xs font-semibold ${sp.settled ? "bg-emerald-600 text-white" : "bg-amber-500 text-white"}`}>
-                          {sp.settled ? "Settled" : "Mark Settled"}
-                        </button>
+                        <div><div className="font-semibold">{sp.title} — {fmt(sp.total)}</div><div className="text-xs text-slate-500">Paid by {sp.paidBy} • {sp.shares}</div></div>
+                        <button onClick={() => setData((s) => ({ ...s, splits: s.splits.map((x) => x.id === sp.id ? { ...x, settled: !x.settled } : x) }))} className={`px-3 py-1 rounded text-xs font-semibold ${sp.settled ? "bg-emerald-600 text-white" : "bg-amber-500 text-white"}`}>{sp.settled ? "Settled" : "Settle"}</button>
                       </div>
                     ))}
                   </div>
@@ -941,61 +1033,201 @@
                 {tab === "tax" && (
                   <div className="space-y-4">
                     <Kpi label="Flagged Tax-Deductible Debits (Filtered)" value={fmt(metrics.taxDeductibleTotal)} tone="text-indigo-600" />
-                    <div className="flex gap-2">
-                      <input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="Add custom category..." className="px-3 py-2 rounded border text-slate-900 text-sm" />
-                      <button onClick={() => {
-                        const c = newCat.trim();
-                        if (!c || state.categories.includes(c)) return;
-                        setState((s) => ({ ...s, categories: [...s.categories, c] }));
-                        setNewCat("");
-                      }} className="px-4 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add</button>
-                    </div>
                     <div className="flex flex-wrap gap-2">
-                      {state.categories.filter((c) => !q || c.toLowerCase().includes(q)).map((c) => (
+                      {data.options.categories.filter((c) => !q || c.toLowerCase().includes(q)).map((c) => (
                         <span key={c} className="px-3 py-1 rounded-full bg-slate-200 dark:bg-slate-800 text-xs font-medium">{c}</span>
                       ))}
                     </div>
                   </div>
                 )}
 
+                {/* 6 Additional Menu Options (inspired by Monarch/YNAB/PocketGuard) */}
+                {tab === "subscriptions" && (
+                  <div className="space-y-4">
+                    <form onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!subForm.service || !subForm.cost) return;
+                      setData((s) => ({ ...s, subscriptions: [{ id: Date.now(), ...subForm, cost: Number(subForm.cost) }, ...s.subscriptions] }));
+                      setSubForm({ service: "", cost: "", cycle: "Monthly", nextDate: "2027-01-15" });
+                    }} className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                      <input required placeholder="Service name" value={subForm.service} onChange={(e) => setSubForm({ ...subForm, service: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input required type="number" placeholder="Cost" value={subForm.cost} onChange={(e) => setSubForm({ ...subForm, cost: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <select value={subForm.cycle} onChange={(e) => setSubForm({ ...subForm, cycle: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm"><option>Monthly</option><option>Yearly</option></select>
+                      <input type="date" value={subForm.nextDate} onChange={(e) => setSubForm({ ...subForm, nextDate: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <button className="px-3 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add Sub</button>
+                    </form>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {data.subscriptions.filter(matchQ).map((x) => (
+                        <div key={x.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-between">
+                          <div><div className="font-semibold">{x.service}</div><div className="text-xs text-slate-500">{x.cycle} • Next {x.nextDate}</div></div>
+                          <div className="font-bold">{fmt(x.cost)}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {tab === "receipts" && (
+                  <div className="space-y-4">
+                    <form onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!receiptForm.title) return;
+                      setData((s) => ({ ...s, receipts: [{ id: Date.now(), ...receiptForm, amount: Number(receiptForm.amount) || 0 }, ...s.receipts] }));
+                      setReceiptForm({ title: "", date: new Date().toISOString().slice(0, 10), amount: "", note: "" });
+                    }} className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                      <input required placeholder="Receipt title / invoice #" value={receiptForm.title} onChange={(e) => setReceiptForm({ ...receiptForm, title: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input type="date" value={receiptForm.date} onChange={(e) => setReceiptForm({ ...receiptForm, date: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input type="number" placeholder="Amount" value={receiptForm.amount} onChange={(e) => setReceiptForm({ ...receiptForm, amount: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input placeholder="Note" value={receiptForm.note} onChange={(e) => setReceiptForm({ ...receiptForm, note: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <button className="px-3 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Save Receipt</button>
+                    </form>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {data.receipts.filter(matchQ).map((r) => (
+                        <div key={r.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                          <div className="font-semibold">{r.title} — {fmt(r.amount)}</div>
+                          <div className="text-xs text-slate-500">{r.date} • {r.note}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {tab === "cashflow" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <Kpi label="Monthly Fixed Burn (Rec + Subs)" value={fmt(monthlyBurn)} tone="text-rose-600" />
+                    <Kpi label="Liquid Account Balance" value={fmt(metrics.accountNet)} tone="text-emerald-600" />
+                    <Kpi label="Estimated Runway (Months)" value={monthlyBurn > 0 ? (Math.max(0, metrics.accountNet) / monthlyBurn).toFixed(1) + " mo" : "∞"} tone="text-blue-600" />
+                  </div>
+                )}
+
+                {tab === "fx" && (
+                  <div className="max-w-lg space-y-3 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                    <div className="font-semibold">Quick Multi-Currency Converter</div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <input type="number" value={fxConvert.amount} onChange={(e) => setFxConvert({ ...fxConvert, amount: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <select value={fxConvert.from} onChange={(e) => setFxConvert({ ...fxConvert, from: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm">{Object.keys(CURRENCIES).map((c) => <option key={c}>{c}</option>)}</select>
+                      <select value={fxConvert.to} onChange={(e) => setFxConvert({ ...fxConvert, to: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm">{Object.keys(CURRENCIES).map((c) => <option key={c}>{c}</option>)}</select>
+                    </div>
+                    <div className="text-lg font-bold text-blue-600">
+                      {(() => {
+                        const inr = (Number(fxConvert.amount) || 0) / (CURRENCIES[fxConvert.from]?.rate || 1);
+                        const out = inr * (CURRENCIES[fxConvert.to]?.rate || 1);
+                        return `${CURRENCIES[fxConvert.to]?.symbol || ""}${out.toFixed(2)} ${fxConvert.to}`;
+                      })()}
+                    </div>
+                  </div>
+                )}
+
+                {tab === "rules" && (
+                  <div className="space-y-4">
+                    <form onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!ruleForm.keyword.trim()) return;
+                      setData((s) => ({ ...s, rules: [{ id: Date.now(), keyword: ruleForm.keyword.trim().toLowerCase(), category: ruleForm.category }, ...s.rules] }));
+                      setRuleForm({ keyword: "", category: "Food & Dining" });
+                    }} className="flex flex-wrap gap-2">
+                      <input required placeholder="If notes contain..." value={ruleForm.keyword} onChange={(e) => setRuleForm({ ...ruleForm, keyword: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <ComboSelect value={ruleForm.category} onChange={(v) => setRuleForm({ ...ruleForm, category: v })} options={data.options.categories} onAddOption={(v) => addOptionValue("categories", v)} />
+                      <button className="px-4 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add Rule</button>
+                    </form>
+                    <div className="space-y-2">
+                      {data.rules.filter(matchQ).map((r) => (
+                        <div key={r.id} className="p-3 rounded border border-slate-200 dark:border-slate-800 flex justify-between text-sm">
+                          <span>Keyword "<b>{r.keyword}</b>" → <b>{r.category}</b></span>
+                          <button onClick={() => setData((s) => ({ ...s, rules: s.rules.filter((x) => x.id !== r.id) }))} className="text-xs text-rose-600">Remove</button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {tab === "audit" && (
+                  <div className="space-y-2">
+                    {data.auditLog.filter(matchQ).map((a) => (
+                      <div key={a.id} className="p-2.5 rounded border border-slate-200 dark:border-slate-800 text-xs flex justify-between">
+                        <span>{a.action}</span><span className="text-slate-500">{a.ts}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Dedicated Customize Menu */}
+                {tab === "customize" && (
+                  <div className="space-y-5 max-w-3xl">
+                    <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+                      <h2 className="font-semibold">Customize Dropdown Lists</h2>
+                      <div className="flex flex-wrap gap-2">
+                        <select value={customDraft.bucket} onChange={(e) => setCustomDraft({ ...customDraft, bucket: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm">
+                          <option value="categories">Expense Types / Categories</option>
+                          <option value="accounts">Account Names</option>
+                          <option value="paymentModes">Payment Modes</option>
+                          <option value="accountTypes">Account Types</option>
+                          <option value="assetClasses">Asset Classes</option>
+                        </select>
+                        <input value={customDraft.value} onChange={(e) => setCustomDraft({ ...customDraft, value: e.target.value })} placeholder="Add dropdown option..." className="flex-1 px-3 py-2 rounded border text-slate-900 text-sm" />
+                        <button onClick={() => { addOptionValue(customDraft.bucket, customDraft.value); setCustomDraft({ ...customDraft, value: "" }); }} className="px-4 py-2 rounded bg-emerald-600 text-white text-sm font-semibold">Add Option</button>
+                      </div>
+                    </div>
+                    {Object.entries(data.options).map(([bucket, vals]) => (
+                      <div key={bucket} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                        <div className="font-semibold text-sm capitalize">{bucket}</div>
+                        <div className="flex flex-wrap gap-2">
+                          {(vals || []).map((v) => (
+                            <span key={v} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-200 dark:bg-slate-800 text-xs">
+                              {v}
+                              <button onClick={() => removeOptionValue(bucket, v)} className="text-rose-600 font-bold">×</button>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {tab === "settings" && (
                   <div className="space-y-4 max-w-xl">
                     <div className="flex flex-wrap gap-2">
-                      <button onClick={exportJSON} className="px-4 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Backup JSON</button>
-                      <button onClick={() => importInputRef.current?.click()} className="px-4 py-2 rounded bg-slate-700 text-white text-sm font-semibold">Restore JSON</button>
-                      <input ref={importInputRef} type="file" accept="application/json" onChange={importJSON} className="hidden" />
-                      <button onClick={() => { setState(SEED_STATE); notify("Demo data restored"); }} className="px-4 py-2 rounded bg-emerald-600 text-white text-sm font-semibold">Load Sample Data</button>
-                      <button onClick={clearAllDataCompletely} className="px-4 py-2 rounded bg-rose-600 text-white text-sm font-semibold">Clear ALL Data Completely</button>
+                      <button onClick={() => {
+                        const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+                        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `jredsdan-${currentUser}-backup.json`; a.click();
+                      }} className="px-4 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Backup JSON</button>
+                      <button onClick={() => importRef.current?.click()} className="px-4 py-2 rounded bg-slate-700 text-white text-sm font-semibold">Restore JSON</button>
+                      <input ref={importRef} type="file" accept="application/json" className="hidden" onChange={(e) => {
+                        const f = e.target.files?.[0]; if (!f) return;
+                        const r = new FileReader(); r.onload = () => { try { setData({ ...EMPTY_DATA, ...JSON.parse(String(r.result)) }); notify("Restored"); } catch { alert("Invalid JSON"); } }; r.readAsText(f);
+                      }} />
+                      <button onClick={requestLoadSampleData} className="px-4 py-2 rounded bg-emerald-600 text-white text-sm font-semibold">Load Sample Data</button>
+                      <button onClick={requestClearAllData} className="px-4 py-2 rounded bg-rose-600 text-white text-sm font-semibold">Clear ALL Data</button>
                     </div>
-                    <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 text-xs space-y-1">
-                      <div><b>Storage Key:</b> <code>{STORAGE_KEY}</code></div>
-                      <div><b>Stored Monthly Buckets:</b> {Object.keys(state.monthlyArchive || {}).sort().join(", ") || "None"}</div>
-                    </div>
+                    <div className="text-xs text-slate-500">Monthly archive keys: {Object.keys(data.monthlyArchive || {}).sort().join(", ") || "None"}</div>
                   </div>
                 )}
               </main>
             </div>
           </div>
+
+          {confirmModal && (
+            <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
+              <div className="bg-white text-slate-900 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+                <h3 className="text-base font-bold">{confirmModal.title}</h3>
+                <p className="text-sm text-slate-600">{confirmModal.message}</p>
+                <div className="flex justify-end gap-2">
+                  <button onClick={() => setConfirmModal(null)} className="px-4 py-2 rounded bg-slate-200 text-sm font-semibold">Cancel</button>
+                  <button onClick={confirmModal.onConfirm} className="px-4 py-2 rounded bg-rose-600 text-white text-sm font-semibold">Confirm</button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       );
     }
 
     function Kpi({ label, value, tone }) {
-      return (
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-          <div className="text-xs text-slate-500">{label}</div>
-          <div className={`text-xl font-bold mt-1 ${tone}`}>{value}</div>
-        </div>
-      );
+      return <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800"><div className="text-xs text-slate-500">{label}</div><div className={`text-xl font-bold mt-1 ${tone}`}>{value}</div></div>;
     }
 
     function ChartCard({ title, children }) {
-      return (
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-          <h3 className="text-sm font-semibold mb-3">{title}</h3>
-          {children}
-        </div>
-      );
+      return <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden"><h3 className="text-sm font-semibold mb-3">{title}</h3>{children}</div>;
     }
 
     ReactDOM.createRoot(document.getElementById("root")).render(<App />);
