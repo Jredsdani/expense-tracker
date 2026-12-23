@@ -70,6 +70,7 @@
       splits: [],
       subscriptions: [],
       receipts: [],
+      photos: [],
       netWorthLog: [],
       fxRates: { INR: 1, USD: 0.012, EUR: 0.011, GBP: 0.0095, JPY: 1.82 },
       rules: [],
@@ -132,6 +133,7 @@
       receipts: [
         { id: 1, title: "Grocery Bill #104", date: "2026-12-07", amount: 4280, note: "Stored metadata in local browser" }
       ],
+      photos: [],
       netWorthLog: [
         { date: "2026-10-31", worth: 480000 },
         { date: "2026-11-30", worth: 515000 },
@@ -161,6 +163,7 @@
       ["tax", "Tax & Categories"],
       ["subscriptions", "Subscriptions"],
       ["receipts", "Receipts Vault"],
+      ["photos", "Photo Vault"],
       ["cashflow", "Cashflow Forecast"],
       ["fx", "FX & Converter"],
       ["rules", "Smart Rules"],
@@ -360,12 +363,14 @@
 
     function App() {
       const [currentUser, setCurrentUser] = useState(() => localStorage.getItem(AUTH_SESSION_KEY) || "");
-      const [confirmModal, setConfirmModal] = useState(null); // { title, message, onConfirm }
-
       if (!currentUser) {
         return <AuthGate onAuthenticated={(u) => setCurrentUser(u)} />;
       }
+      return <Workspace key={currentUser} currentUser={currentUser} onLogout={() => { localStorage.removeItem(AUTH_SESSION_KEY); setCurrentUser(""); }} />;
+    }
 
+    function Workspace({ currentUser, onLogout }) {
+      const [confirmModal, setConfirmModal] = useState(null); // { title, message, onConfirm }
       const userKey = STORAGE_PREFIX + currentUser;
 
       const [data, setData] = useState(() => {
@@ -430,10 +435,73 @@
       const chartInstances = useRef({});
       const reportRef = useRef(null);
       const importRef = useRef(null);
+      const cameraInputRef = useRef(null);
+      const galleryInputRef = useRef(null);
+      const [photoForm, setPhotoForm] = useState({ title: "", note: "" });
+      const [photoPreview, setPhotoPreview] = useState(null);
+      const [photoDirName, setPhotoDirName] = useState("");
+      const [photoDirHandle, setPhotoDirHandle] = useState(null);
 
       const notify = (msg) => {
         setStatusMsg(msg);
         setTimeout(() => setStatusMsg(""), 3000);
+      };
+
+      const selectPhotoFolder = async () => {
+        if (!window.showDirectoryPicker) {
+          notify("Your browser saves photos inside the app vault (folder picker works in desktop Chrome/Edge).");
+          return;
+        }
+        try {
+          const handle = await window.showDirectoryPicker({ mode: "readwrite" });
+          setPhotoDirHandle(handle);
+          setPhotoDirName(handle.name);
+          notify(`Linked local folder: ${handle.name}`);
+        } catch {
+          notify("Folder selection cancelled");
+        }
+      };
+
+      const saveFileToLinkedFolder = async (fileName, blob) => {
+        if (!photoDirHandle) return false;
+        try {
+          const fileHandle = await photoDirHandle.getFileHandle(fileName, { create: true });
+          const writable = await fileHandle.createWritable();
+          await writable.write(blob);
+          await writable.close();
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
+      const handlePhotoCapture = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const dataUrl = String(reader.result);
+          const safeName = `${(photoForm.title || "expense-photo").trim().replace(/[^a-zA-Z0-9_-]+/g, "_")}_${Date.now()}.jpg`;
+          const folderSaved = await saveFileToLinkedFolder(safeName, file);
+          const entry = {
+            id: Date.now(),
+            title: photoForm.title.trim() || file.name || "Captured Photo",
+            fileName: safeName,
+            date: new Date().toISOString().slice(0, 10),
+            note: photoForm.note.trim(),
+            savedToFolder: folderSaved ? (photoDirName || "Local Folder") : "Browser Vault (localStorage)",
+            dataUrl
+          };
+          setData((s) => ({
+            ...s,
+            photos: [entry, ...(s.photos || [])],
+            auditLog: [logAudit(`Saved photo: ${entry.title}`), ...s.auditLog]
+          }));
+          setPhotoForm({ title: "", note: "" });
+          e.target.value = "";
+          notify(folderSaved ? `Photo saved to folder "${photoDirName}" & vault!` : "Photo saved in browser Photo Vault!");
+        };
+        reader.readAsDataURL(file);
       };
 
       const logAudit = (action) => ({ id: Date.now() + Math.random(), ts: new Date().toISOString().slice(0, 16).replace("T", " "), action });
@@ -699,7 +767,7 @@
                 </select>
                 <button onClick={() => setDark(!dark)} className="px-2.5 py-1.5 rounded bg-slate-800 text-xs">{dark ? "Light" : "Dark"}</button>
                 <button onClick={() => setMobileView(!mobileView)} className="px-3 py-1.5 rounded bg-blue-600 text-xs font-semibold">{mobileView ? "Desktop View" : "Mobile View"}</button>
-                <button onClick={() => { localStorage.removeItem(AUTH_SESSION_KEY); setCurrentUser(""); }} className="px-2.5 py-1.5 rounded bg-rose-700 text-xs font-semibold">Logout</button>
+                <button onClick={onLogout} className="px-2.5 py-1.5 rounded bg-rose-700 text-xs font-semibold">Logout</button>
               </div>
             </header>
 
@@ -1092,6 +1160,52 @@
                   </div>
                 )}
 
+                {tab === "photos" && (
+                  <div className="space-y-4">
+                    <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h2 className="font-bold text-base">📷 Photo Vault (Bills & Receipts)</h2>
+                          <p className="text-xs text-slate-500">Take a photo with your camera or pick from gallery. View saved photos anytime inside this site.</p>
+                        </div>
+                        <button type="button" onClick={selectPhotoFolder} className="px-3 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold">
+                          {photoDirName ? `📁 Folder: ${photoDirName}` : "📁 Link Local Folder (Optional)"}
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input value={photoForm.title} onChange={(e) => setPhotoForm({ ...photoForm, title: e.target.value })} placeholder="Photo title (e.g., Supermarket Bill)" className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                        <input value={photoForm.note} onChange={(e) => setPhotoForm({ ...photoForm, note: e.target.value })} placeholder="Optional note" className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoCapture} />
+                        <input ref={galleryInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoCapture} />
+                        <button type="button" onClick={() => cameraInputRef.current?.click()} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold">📸 Take Photo</button>
+                        <button type="button" onClick={() => galleryInputRef.current?.click()} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold">🖼️ Choose from Gallery</button>
+                      </div>
+                      <p className="text-[11px] text-slate-500">Tip: On desktop Chrome/Edge, click <b>Link Local Folder</b> to automatically save copies into a separate folder on your computer. On mobile browsers (which block direct folder access for security), photos are stored inside this app's local storage so you can view or download them anytime.</p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {(data.photos || []).filter(matchQ).map((p) => (
+                        <div key={p.id} className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900">
+                          <img src={p.dataUrl} alt={p.title} onClick={() => setPhotoPreview(p)} className="w-full h-40 object-cover cursor-pointer" />
+                          <div className="p-3 space-y-1">
+                            <div className="font-semibold text-sm truncate">{p.title}</div>
+                            <div className="text-[11px] text-slate-500">{p.date} • {p.savedToFolder}</div>
+                            {p.note && <div className="text-xs text-slate-600 dark:text-slate-400 truncate">{p.note}</div>}
+                            <div className="flex gap-2 pt-2">
+                              <button type="button" onClick={() => setPhotoPreview(p)} className="flex-1 py-1 rounded bg-blue-600 text-white text-xs font-semibold">View</button>
+                              <a href={p.dataUrl} download={p.fileName || "photo.jpg"} className="flex-1 py-1 rounded bg-slate-700 text-white text-xs font-semibold text-center">Download</a>
+                              <button type="button" onClick={() => setData((s) => ({ ...s, photos: (s.photos || []).filter((x) => x.id !== p.id) }))} className="px-2.5 py-1 rounded bg-rose-600 text-white text-xs font-semibold">Del</button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                      {!(data.photos || []).length && <p className="text-sm text-slate-500">No photos saved yet. Tap "Take Photo" to add your first bill or receipt.</p>}
+                    </div>
+                  </div>
+                )}
+
                 {tab === "cashflow" && (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <Kpi label="Monthly Fixed Burn (Rec + Subs)" value={fmt(monthlyBurn)} tone="text-rose-600" />
@@ -1205,6 +1319,22 @@
               </main>
             </div>
           </div>
+
+          {photoPreview && (
+            <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50" onClick={() => setPhotoPreview(null)}>
+              <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-2xl w-full p-4 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+                <div className="flex justify-between items-center">
+                  <div>
+                    <div className="font-bold text-base">{photoPreview.title}</div>
+                    <div className="text-xs text-slate-500">{photoPreview.date} • {photoPreview.savedToFolder}</div>
+                  </div>
+                  <button type="button" onClick={() => setPhotoPreview(null)} className="px-3 py-1 rounded bg-slate-200 dark:bg-slate-800 text-sm font-bold">✕</button>
+                </div>
+                <img src={photoPreview.dataUrl} alt={photoPreview.title} className="w-full max-h-[65vh] object-contain rounded-lg bg-slate-100 dark:bg-slate-950" />
+                {photoPreview.note && <p className="text-xs text-slate-600 dark:text-slate-300">{photoPreview.note}</p>}
+              </div>
+            </div>
+          )}
 
           {confirmModal && (
             <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
