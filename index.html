@@ -3,12 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FinOS Enterprise</title>
+  <title>FinOS Enterprise — Analytics & Expense Suite</title>
   <meta name="theme-color" content="#0f172a" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = { darkMode: "class" };
-  </script>
+  <script>tailwind.config = { darkMode: "class" };</script>
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
@@ -30,7 +28,7 @@
   <script type="text/babel">
     const { useState, useEffect, useMemo, useRef } = React;
 
-    const STORAGE_KEY = "finos_enterprise_full_v1";
+    const STORAGE_KEY = "finos_enterprise_v2_monthly";
     const CURRENCIES = {
       INR: { symbol: "₹", rate: 1 },
       USD: { symbol: "$", rate: 0.012 },
@@ -39,26 +37,52 @@
       JPY: { symbol: "¥", rate: 1.82 }
     };
 
+    const MONTHS = [
+      ["ALL", "All Months"], ["01", "January"], ["02", "February"], ["03", "March"],
+      ["04", "April"], ["05", "May"], ["06", "June"], ["07", "July"],
+      ["08", "August"], ["09", "September"], ["10", "October"], ["11", "November"], ["12", "December"]
+    ];
+
     const DEFAULT_CATEGORIES = [
       "Food & Dining", "Transport", "Utilities & Bills", "Shopping", "Rent / Housing",
       "Healthcare", "Entertainment", "Investments", "Salary / Income", "Tax / Compliance", "Other"
     ];
 
+    const EMPTY_STATE = {
+      txns: [],
+      monthlyArchive: {},
+      budgets: {},
+      recurring: [],
+      accounts: [],
+      goals: [],
+      debts: [],
+      holdings: [],
+      splits: [],
+      categories: DEFAULT_CATEGORIES
+    };
+
     const SEED_STATE = {
       txns: [
-        { id: 1, date: "2026-12-01", category: "Salary / Income", mode: "Credit", account: "HDFC Salary", payment: "Bank Transfer", amount: 95000, taxDeductible: false, notes: "December payroll" },
-        { id: 2, date: "2026-12-02", category: "Rent / Housing", mode: "Debit", account: "HDFC Salary", payment: "Auto-Debit", amount: 24000, taxDeductible: false, notes: "Apartment rent" },
-        { id: 3, date: "2026-12-04", category: "Utilities & Bills", mode: "Debit", account: "UPI Wallet", payment: "UPI", amount: 3650, taxDeductible: false, notes: "Electricity + fiber" },
-        { id: 4, date: "2026-12-07", category: "Food & Dining", mode: "Debit", account: "ICICI Card", payment: "Credit Card", amount: 4280, taxDeductible: false, notes: "Groceries & dining" },
-        { id: 5, date: "2026-12-10", category: "Investments", mode: "Debit", account: "HDFC Salary", payment: "Auto-Debit", amount: 18000, taxDeductible: true, notes: "ELSS & Nifty SIP" },
-        { id: 6, date: "2026-12-14", category: "Transport", mode: "Debit", account: "UPI Wallet", payment: "UPI", amount: 2150, taxDeductible: false, notes: "Fuel & cabs" },
-        { id: 7, date: "2026-12-18", category: "Healthcare", mode: "Debit", account: "ICICI Card", payment: "Debit Card", amount: 1900, taxDeductible: true, notes: "Pharmacy" }
+        { id: 1, date: "2026-10-01", category: "Salary / Income", mode: "Credit", account: "HDFC Salary", payment: "Bank Transfer", amount: 95000, taxDeductible: false, notes: "October payroll" },
+        { id: 2, date: "2026-10-05", category: "Rent / Housing", mode: "Debit", account: "HDFC Salary", payment: "Auto-Debit", amount: 24000, taxDeductible: false, notes: "Apartment rent" },
+        { id: 3, date: "2026-10-12", category: "Food & Dining", mode: "Debit", account: "UPI Wallet", payment: "UPI", amount: 5200, taxDeductible: false, notes: "Groceries & dining" },
+        { id: 4, date: "2026-11-01", category: "Salary / Income", mode: "Credit", account: "HDFC Salary", payment: "Bank Transfer", amount: 95000, taxDeductible: false, notes: "November payroll" },
+        { id: 5, date: "2026-11-04", category: "Utilities & Bills", mode: "Debit", account: "UPI Wallet", payment: "UPI", amount: 4100, taxDeductible: false, notes: "Electricity & fiber" },
+        { id: 6, date: "2026-11-18", category: "Shopping", mode: "Debit", account: "ICICI Card", payment: "Credit Card", amount: 8900, taxDeductible: false, notes: "Winter clothes" },
+        { id: 7, date: "2026-12-01", category: "Salary / Income", mode: "Credit", account: "HDFC Salary", payment: "Bank Transfer", amount: 98000, taxDeductible: false, notes: "December payroll" },
+        { id: 8, date: "2026-12-02", category: "Rent / Housing", mode: "Debit", account: "HDFC Salary", payment: "Auto-Debit", amount: 24000, taxDeductible: false, notes: "Apartment rent" },
+        { id: 9, date: "2026-12-04", category: "Utilities & Bills", mode: "Debit", account: "UPI Wallet", payment: "UPI", amount: 3650, taxDeductible: false, notes: "Electricity + fiber" },
+        { id: 10, date: "2026-12-07", category: "Food & Dining", mode: "Debit", account: "ICICI Card", payment: "Credit Card", amount: 4280, taxDeductible: false, notes: "Groceries & coffee" },
+        { id: 11, date: "2026-12-10", category: "Investments", mode: "Debit", account: "HDFC Salary", payment: "Auto-Debit", amount: 18000, taxDeductible: true, notes: "ELSS & Nifty SIP" },
+        { id: 12, date: "2026-12-14", category: "Transport", mode: "Debit", account: "UPI Wallet", payment: "UPI", amount: 2150, taxDeductible: false, notes: "Fuel & cabs" },
+        { id: 13, date: "2026-12-18", category: "Healthcare", mode: "Debit", account: "ICICI Card", payment: "Debit Card", amount: 1900, taxDeductible: true, notes: "Pharmacy" }
       ],
+      monthlyArchive: {},
       budgets: {
         "Food & Dining": 8000,
         "Transport": 5000,
         "Utilities & Bills": 6000,
-        "Shopping": 7000,
+        "Shopping": 10000,
         "Rent / Housing": 25000,
         "Healthcare": 4000,
         "Entertainment": 3500
@@ -93,7 +117,7 @@
     };
 
     const TABS = [
-      ["dashboard", "Dashboard"],
+      ["dashboard", "Dashboard & 7 Charts"],
       ["ledger", "Ledger"],
       ["budgets", "Budgets"],
       ["recurring", "Recurring"],
@@ -102,16 +126,19 @@
       ["debts", "Debts"],
       ["investments", "Investments"],
       ["splits", "Splits"],
-      ["tax", "Tax & Rules"],
-      ["reports", "Reports"],
-      ["settings", "Settings"]
+      ["tax", "Tax & Categories"],
+      ["reports", "Reports & Export"],
+      ["settings", "Settings & Backup"]
     ];
 
     function App() {
       const [state, setState] = useState(() => {
         try {
           const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
-          return raw && Array.isArray(raw.txns) ? { ...SEED_STATE, ...raw } : SEED_STATE;
+          if (raw && typeof raw === "object" && Array.isArray(raw.txns)) {
+            return { ...EMPTY_STATE, ...raw };
+          }
+          return SEED_STATE;
         } catch {
           return SEED_STATE;
         }
@@ -122,10 +149,17 @@
       const [dark, setDark] = useState(false);
       const [mobileView, setMobileView] = useState(false);
       const [currency, setCurrency] = useState("INR");
+
+      // Search & Date/Month/Year Filters
       const [search, setSearch] = useState("");
       const [modeFilter, setModeFilter] = useState("ALL");
       const [catFilter, setCatFilter] = useState("ALL");
+      const [yearFilter, setYearFilter] = useState("ALL");
+      const [monthFilter, setMonthFilter] = useState("ALL");
+      const [fromDate, setFromDate] = useState("");
+      const [toDate, setToDate] = useState("");
       const [sortBy, setSortBy] = useState("date_desc");
+
       const [editingId, setEditingId] = useState(null);
       const [newCat, setNewCat] = useState("");
       const [statusMsg, setStatusMsg] = useState("");
@@ -146,15 +180,28 @@
       const [holdingForm, setHoldingForm] = useState({ name: "", assetClass: "Equity", units: "", avgPrice: "", currentPrice: "" });
       const [splitForm, setSplitForm] = useState({ title: "", total: "", paidBy: "Me", shares: "" });
 
-      const catChartRef = useRef(null);
-      const flowChartRef = useRef(null);
-      const catChartInst = useRef(null);
-      const flowChartInst = useRef(null);
+      // Refs for all 7 charts
+      const bar3dRef = useRef(null);
+      const donutRef = useRef(null);
+      const lineRef = useRef(null);
+      const hbarRef = useRef(null);
+      const radarRef = useRef(null);
+      const polarRef = useRef(null);
+      const budgetBarRef = useRef(null);
+      const chartInstances = useRef({});
       const reportRef = useRef(null);
       const importInputRef = useRef(null);
 
+      // Persist state + monthly archive bucket automatically
       useEffect(() => {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        const archive = {};
+        state.txns.forEach((t) => {
+          const ym = (t.date || "").slice(0, 7) || "Unknown";
+          if (!archive[ym]) archive[ym] = [];
+          archive[ym].push(t);
+        });
+        const toSave = { ...state, monthlyArchive: archive };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
       }, [state]);
 
       const notify = (msg) => {
@@ -163,16 +210,58 @@
       };
 
       const curr = CURRENCIES[currency] || CURRENCIES.INR;
-      const fmt = (n) => `${curr.symbol}${(Number(n || 0) * curr.rate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const fmt = (n) =>
+        `${curr.symbol}${(Number(n || 0) * curr.rate).toLocaleString(undefined, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        })}`;
+
+      const availableYears = useMemo(() => {
+        const ys = new Set(["2025", "2026", "2027"]);
+        state.txns.forEach((t) => {
+          const y = (t.date || "").slice(0, 4);
+          if (y) ys.add(y);
+        });
+        return ["ALL", ...Array.from(ys).sort()];
+      }, [state.txns]);
+
+      // Master filtered transactions (powers Ledger, Dashboard KPIs, 7 Charts, and Reports)
+      const filteredTxns = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        const list = state.txns.filter((t) => {
+          const d = t.date || "";
+          const y = d.slice(0, 4);
+          const m = d.slice(5, 7);
+          if (yearFilter !== "ALL" && y !== yearFilter) return false;
+          if (monthFilter !== "ALL" && m !== monthFilter) return false;
+          if (fromDate && d < fromDate) return false;
+          if (toDate && d > toDate) return false;
+          if (modeFilter !== "ALL" && t.mode !== modeFilter) return false;
+          if (catFilter !== "ALL" && t.category !== catFilter) return false;
+          if (q) {
+            const hay = `${t.date} ${t.category} ${t.account} ${t.payment} ${t.mode} ${t.notes || ""}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+        return list.sort((a, b) => {
+          if (sortBy === "amount_desc") return Number(b.amount) - Number(a.amount);
+          if (sortBy === "amount_asc") return Number(a.amount) - Number(b.amount);
+          if (sortBy === "date_asc") return String(a.date).localeCompare(String(b.date));
+          return String(b.date).localeCompare(String(a.date));
+        });
+      }, [state.txns, search, modeFilter, catFilter, yearFilter, monthFilter, fromDate, toDate, sortBy]);
 
       const metrics = useMemo(() => {
         let credit = 0, debit = 0, taxDeductibleTotal = 0;
         const byCategory = {};
         const byMonth = {};
-        state.txns.forEach((t) => {
+        const byPayment = {};
+        filteredTxns.forEach((t) => {
           const amt = Number(t.amount) || 0;
           const m = (t.date || "").slice(0, 7) || "Unknown";
           if (!byMonth[m]) byMonth[m] = { credit: 0, debit: 0 };
+          byPayment[t.payment || "Other"] = (byPayment[t.payment || "Other"] || 0) + amt;
           if (t.mode === "Credit") {
             credit += amt;
             byMonth[m].credit += amt;
@@ -186,77 +275,206 @@
         const accountNet = state.accounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
         const debtTotal = state.debts.reduce((s, d) => s + (Number(d.remaining) || 0), 0);
         const portfolioValue = state.holdings.reduce((s, h) => s + (Number(h.units) || 0) * (Number(h.currentPrice) || 0), 0);
-        const portfolioCost = state.holdings.reduce((s, h) => s + (Number(h.units) || 0) * (Number(h.avgPrice) || 0), 0);
-        const goalsTarget = state.goals.reduce((s, g) => s + (Number(g.target) || 0), 0);
-        const goalsSaved = state.goals.reduce((s, g) => s + (Number(g.saved) || 0), 0);
         return {
           credit, debit, balance: credit - debit, taxDeductibleTotal,
-          byCategory, byMonth, accountNet, debtTotal,
-          netWorth: accountNet + portfolioValue - debtTotal,
-          portfolioValue, portfolioCost, goalsTarget, goalsSaved
+          byCategory, byMonth, byPayment, accountNet, debtTotal,
+          netWorth: accountNet + portfolioValue - debtTotal, portfolioValue
         };
-      }, [state]);
+      }, [filteredTxns, state.accounts, state.debts, state.holdings]);
 
+      // Helper to render Chart #1: Custom 3D Isometric Bar Chart on Canvas
+      function draw3DBarChart(canvas, byMonth, isDark) {
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        const w = (canvas.width = canvas.parentElement.clientWidth - 24 || 520);
+        const h = (canvas.height = 250);
+        ctx.clearRect(0, 0, w, h);
+
+        const months = Object.keys(byMonth).sort();
+        const labels = months.length ? months : ["No Data"];
+        const maxVal = Math.max(
+          1,
+          ...months.flatMap((m) => [byMonth[m].credit, byMonth[m].debit])
+        );
+
+        const padL = 50, padB = 42, padT = 26, padR = 24;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+        const depth = 12;
+
+        // Gridlines
+        ctx.strokeStyle = isDark ? "#334155" : "#e2e8f0";
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 4; i++) {
+          const y = padT + (plotH * i) / 4;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(w - padR, y);
+          ctx.stroke();
+        }
+
+        const drawIsoBar = (x, barW, val, frontCol, topCol, sideCol) => {
+          const bh = Math.max(2, (val / maxVal) * plotH);
+          const y = padT + plotH - bh;
+          // Front
+          ctx.fillStyle = frontCol;
+          ctx.fillRect(x, y, barW, bh);
+          // Top
+          ctx.fillStyle = topCol;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + depth, y - depth * 0.6);
+          ctx.lineTo(x + barW + depth, y - depth * 0.6);
+          ctx.lineTo(x + barW, y);
+          ctx.closePath();
+          ctx.fill();
+          // Side
+          ctx.fillStyle = sideCol;
+          ctx.beginPath();
+          ctx.moveTo(x + barW, y);
+          ctx.lineTo(x + barW + depth, y - depth * 0.6);
+          ctx.lineTo(x + barW + depth, y + bh - depth * 0.6);
+          ctx.lineTo(x + barW, y + bh);
+          ctx.closePath();
+          ctx.fill();
+        };
+
+        const groupW = plotW / labels.length;
+        const barW = Math.min(28, Math.max(12, groupW * 0.28));
+
+        labels.forEach((m, idx) => {
+          const cx = padL + idx * groupW + groupW / 2;
+          const data = byMonth[m] || { credit: 0, debit: 0 };
+          drawIsoBar(cx - barW - 4, barW, data.credit, "#10b981", "#34d399", "#059669");
+          drawIsoBar(cx + 4, barW, data.debit, "#ef4444", "#f87171", "#dc2626");
+
+          ctx.fillStyle = isDark ? "#cbd5e1" : "#334155";
+          ctx.font = "11px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(m, cx, h - 14);
+        });
+
+        // Legend
+        ctx.font = "11px sans-serif";
+        ctx.fillStyle = "#10b981";
+        ctx.fillRect(padL, 8, 10, 10);
+        ctx.fillStyle = isDark ? "#e2e8f0" : "#1e293b";
+        ctx.textAlign = "left";
+        ctx.fillText("Credit", padL + 14, 17);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(padL + 64, 8, 10, 10);
+        ctx.fillStyle = isDark ? "#e2e8f0" : "#1e293b";
+        ctx.fillText("Debit", padL + 78, 17);
+      }
+
+      // Render all 7 charts dynamically on Dashboard or Reports
       useEffect(() => {
-        if (tab !== "dashboard") return;
-        if (catChartInst.current) catChartInst.current.destroy();
-        if (flowChartInst.current) flowChartInst.current.destroy();
+        if (tab !== "dashboard" && tab !== "reports") return;
 
-        if (catChartRef.current) {
-          const labels = Object.keys(metrics.byCategory);
-          const vals = Object.values(metrics.byCategory);
-          catChartInst.current = new Chart(catChartRef.current, {
+        Object.values(chartInstances.current).forEach((c) => c && c.destroy());
+        chartInstances.current = {};
+
+        draw3DBarChart(bar3dRef.current, metrics.byMonth, dark);
+
+        const catLabels = Object.keys(metrics.byCategory);
+        const catVals = Object.values(metrics.byCategory);
+        const payLabels = Object.keys(metrics.byPayment);
+        const payVals = Object.values(metrics.byPayment);
+        const months = Object.keys(metrics.byMonth).sort();
+        const palette = ["#2563eb", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#ec4899", "#84cc16"];
+        const textCol = dark ? "#e2e8f0" : "#334155";
+
+        if (donutRef.current) {
+          chartInstances.current.donut = new Chart(donutRef.current, {
             type: "doughnut",
             data: {
-              labels: labels.length ? labels : ["No Debits"],
-              datasets: [{
-                data: vals.length ? vals : [1],
-                backgroundColor: ["#2563eb", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#ec4899"]
-              }]
+              labels: catLabels.length ? catLabels : ["No Debits"],
+              datasets: [{ data: catVals.length ? catVals : [1], backgroundColor: palette }]
             },
-            options: { responsive: true, plugins: { legend: { position: "bottom" } } }
+            options: { responsive: true, plugins: { legend: { position: "bottom", labels: { color: textCol } } } }
           });
         }
 
-        if (flowChartRef.current) {
-          const months = Object.keys(metrics.byMonth).sort();
-          flowChartInst.current = new Chart(flowChartRef.current, {
+        if (lineRef.current) {
+          let running = 0;
+          const cumData = months.map((m) => {
+            running += metrics.byMonth[m].credit - metrics.byMonth[m].debit;
+            return running;
+          });
+          chartInstances.current.line = new Chart(lineRef.current, {
+            type: "line",
+            data: {
+              labels: months.length ? months : ["No Data"],
+              datasets: [{
+                label: "Cumulative Net Cashflow",
+                data: cumData.length ? cumData : [0],
+                borderColor: "#2563eb",
+                backgroundColor: "rgba(37,99,235,0.15)",
+                fill: true,
+                tension: 0.3
+              }]
+            },
+            options: { responsive: true, plugins: { legend: { labels: { color: textCol } } } }
+          });
+        }
+
+        if (hbarRef.current) {
+          chartInstances.current.hbar = new Chart(hbarRef.current, {
             type: "bar",
             data: {
-              labels: months.length ? months : ["Current"],
+              labels: catLabels.length ? catLabels : ["No Data"],
+              datasets: [{ label: "Spend", data: catVals.length ? catVals : [0], backgroundColor: "#8b5cf6" }]
+            },
+            options: { indexAxis: "y", responsive: true, plugins: { legend: { display: false } } }
+          });
+        }
+
+        if (radarRef.current) {
+          chartInstances.current.radar = new Chart(radarRef.current, {
+            type: "radar",
+            data: {
+              labels: catLabels.length ? catLabels : ["No Data"],
+              datasets: [{
+                label: "Spending Profile",
+                data: catVals.length ? catVals : [0],
+                backgroundColor: "rgba(239,68,68,0.2)",
+                borderColor: "#ef4444"
+              }]
+            },
+            options: { responsive: true, plugins: { legend: { labels: { color: textCol } } } }
+          });
+        }
+
+        if (polarRef.current) {
+          chartInstances.current.polar = new Chart(polarRef.current, {
+            type: "polarArea",
+            data: {
+              labels: payLabels.length ? payLabels : ["No Data"],
+              datasets: [{ data: payVals.length ? payVals : [1], backgroundColor: palette }]
+            },
+            options: { responsive: true, plugins: { legend: { position: "bottom", labels: { color: textCol } } } }
+          });
+        }
+
+        if (budgetBarRef.current) {
+          const bCats = Object.keys(state.budgets);
+          chartInstances.current.budget = new Chart(budgetBarRef.current, {
+            type: "bar",
+            data: {
+              labels: bCats.length ? bCats : ["No Budgets"],
               datasets: [
-                { label: "Credit", data: months.map((m) => metrics.byMonth[m].credit), backgroundColor: "#10b981" },
-                { label: "Debit", data: months.map((m) => metrics.byMonth[m].debit), backgroundColor: "#ef4444" }
+                { label: "Budget", data: bCats.length ? bCats.map((c) => state.budgets[c]) : [0], backgroundColor: "#64748b" },
+                { label: "Actual Spend", data: bCats.length ? bCats.map((c) => metrics.byCategory[c] || 0) : [0], backgroundColor: "#f59e0b" }
               ]
             },
-            options: { responsive: true }
+            options: { responsive: true, plugins: { legend: { labels: { color: textCol } } } }
           });
         }
 
         return () => {
-          catChartInst.current && catChartInst.current.destroy();
-          flowChartInst.current && flowChartInst.current.destroy();
+          Object.values(chartInstances.current).forEach((c) => c && c.destroy());
         };
-      }, [tab, metrics, currency, dark]);
-
-      const filteredTxns = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        const list = state.txns.filter((t) => {
-          if (modeFilter !== "ALL" && t.mode !== modeFilter) return false;
-          if (catFilter !== "ALL" && t.category !== catFilter) return false;
-          if (q) {
-            const hay = `${t.date} ${t.category} ${t.account} ${t.payment} ${t.notes || ""}`.toLowerCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
-        });
-        return list.sort((a, b) => {
-          if (sortBy === "amount_desc") return Number(b.amount) - Number(a.amount);
-          if (sortBy === "amount_asc") return Number(a.amount) - Number(b.amount);
-          if (sortBy === "date_asc") return String(a.date).localeCompare(String(b.date));
-          return String(b.date).localeCompare(String(a.date));
-        });
-      }, [state.txns, search, modeFilter, catFilter, sortBy]);
+      }, [tab, metrics, state.budgets, dark, currency]);
 
       function saveTxn(e) {
         e.preventDefault();
@@ -280,69 +498,63 @@
                 : a
             )
           }));
-          notify("Transaction saved to local storage");
+          notify("Saved to monthly local storage");
         }
         setTxnForm((f) => ({ ...f, amount: "", notes: "", taxDeductible: false }));
       }
 
-      function startEditTxn(t) {
-        setEditingId(t.id);
-        setTxnForm({
-          date: t.date, category: t.category, mode: t.mode, account: t.account,
-          payment: t.payment, amount: String(t.amount), taxDeductible: !!t.taxDeductible, notes: t.notes || ""
-        });
-        setTab("ledger");
+      function clearAllDataCompletely() {
+        if (!confirm("Permanently wipe ALL data (transactions, budgets, accounts, goals, debts, investments, splits, recurring)?")) return;
+        localStorage.removeItem(STORAGE_KEY);
+        setState(EMPTY_STATE);
+        setSearch("");
+        setYearFilter("ALL");
+        setMonthFilter("ALL");
+        setFromDate("");
+        setToDate("");
+        setModeFilter("ALL");
+        setCatFilter("ALL");
+        setEditingId(null);
+        notify("All data completely cleared");
       }
 
-      function deleteTxn(id) {
-        setState((s) => ({ ...s, txns: s.txns.filter((t) => t.id !== id) }));
-        notify("Entry removed");
-      }
-
-      function postRecurring(r) {
-        const entry = {
-          id: Date.now(),
-          date: new Date().toISOString().slice(0, 10),
-          category: r.category,
-          mode: r.mode,
-          account: state.accounts[0]?.name || "HDFC Salary",
-          payment: "Auto-Debit",
-          amount: Number(r.amount),
-          taxDeductible: r.category === "Investments",
-          notes: `Recurring: ${r.name}`
-        };
-        setState((s) => ({ ...s, txns: [entry, ...s.txns] }));
-        notify(`Posted ${r.name} to Ledger`);
+      function resetDateFilters() {
+        setYearFilter("ALL");
+        setMonthFilter("ALL");
+        setFromDate("");
+        setToDate("");
+        setModeFilter("ALL");
+        setCatFilter("ALL");
+        setSearch("");
       }
 
       function exportExcel() {
-        if (!window.XLSX) return alert("Excel library not loaded.");
+        if (!window.XLSX) return alert("Excel library unavailable.");
         const ws = XLSX.utils.json_to_sheet(filteredTxns);
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Ledger");
-        XLSX.writeFile(wb, "FinOS_Enterprise_Ledger.xlsx");
+        XLSX.utils.book_append_sheet(wb, ws, "Filtered_Ledger");
+        XLSX.writeFile(wb, `FinOS_${yearFilter}_${monthFilter}.xlsx`);
       }
 
       function exportPDF() {
         const jsPDFCtor = window.jspdf?.jsPDF;
-        if (!jsPDFCtor) return alert("PDF library not loaded.");
+        if (!jsPDFCtor) return alert("PDF library unavailable.");
         const doc = new jsPDFCtor();
         doc.setFontSize(14);
-        doc.text("FinOS Enterprise — Ledger Report", 14, 16);
+        doc.text(`FinOS Enterprise Report (${yearFilter}-${monthFilter})`, 14, 16);
         doc.autoTable({
           startY: 22,
           head: [["Date", "Category", "Account", "Mode", "Amount", "Notes"]],
           body: filteredTxns.map((t) => [t.date, t.category, t.account, t.mode, fmt(t.amount), t.notes || "-"])
         });
-        doc.save("FinOS_Enterprise_Report.pdf");
+        doc.save(`FinOS_Report_${yearFilter}_${monthFilter}.pdf`);
       }
 
       async function exportImage() {
-        const target = reportRef.current;
-        if (!target || !window.html2canvas) return alert("Image exporter unavailable.");
-        const canvas = await window.html2canvas(target, { backgroundColor: dark ? "#0f172a" : "#ffffff" });
+        if (!reportRef.current || !window.html2canvas) return alert("Image library unavailable.");
+        const canvas = await window.html2canvas(reportRef.current, { backgroundColor: dark ? "#0f172a" : "#ffffff" });
         const link = document.createElement("a");
-        link.download = "FinOS_Enterprise_Snapshot.png";
+        link.download = `FinOS_Snapshot_${yearFilter}_${monthFilter}.png`;
         link.href = canvas.toDataURL("image/png");
         link.click();
       }
@@ -352,7 +564,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "finos-backup.json";
+        a.download = "finos-full-backup.json";
         a.click();
         URL.revokeObjectURL(url);
       }
@@ -364,34 +576,38 @@
         reader.onload = () => {
           try {
             const parsed = JSON.parse(String(reader.result));
-            if (Array.isArray(parsed.txns)) {
-              setState({ ...SEED_STATE, ...parsed });
-              notify("Backup restored");
-            } else {
-              alert("Invalid FinOS backup file.");
-            }
+            setState({ ...EMPTY_STATE, ...parsed });
+            notify("Backup restored");
           } catch {
-            alert("Could not parse JSON file.");
+            alert("Invalid JSON file.");
           }
         };
         reader.readAsText(file);
       }
 
+      const q = search.trim().toLowerCase();
+      const matchSearch = (obj) => !q || JSON.stringify(obj).toLowerCase().includes(q);
+
       return (
-        <div className={dark ? "dark min-h-screen bg-slate-950 text-slate-100 p-2 sm:p-5" : "min-h-screen bg-slate-100 text-slate-900 p-2 sm:p-5"}>
+        <div className={dark ? "dark min-h-screen bg-slate-950 text-slate-100 p-2 sm:p-4" : "min-h-screen bg-slate-100 text-slate-900 p-2 sm:p-4"}>
           <div className={`mx-auto rounded-2xl border shadow-xl overflow-hidden transition-all ${dark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200"} ${mobileView ? "max-w-[430px] border-[10px] border-slate-800 rounded-[36px]" : "max-w-7xl"}`}>
-            {/* Top Bar */}
-            <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-900 text-white no-print">
+            {/* Header */}
+            <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-900 text-white no-print">
               <div className="flex items-center gap-2">
                 <button onClick={() => setSidebarOpen(!sidebarOpen)} className="px-2.5 py-1.5 rounded bg-slate-800 text-sm">☰</button>
                 <div>
-                  <div className="font-bold text-base leading-tight">FinOS Enterprise</div>
-                  <div className="text-[11px] text-slate-400">12 Modules • LocalStorage • GitHub Pages Ready</div>
+                  <div className="font-bold text-base leading-tight">FinOS Enterprise v2</div>
+                  <div className="text-[11px] text-slate-400">Monthly Archive • 7 Dynamic Charts • 3D Bar</div>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {statusMsg && <span className="text-xs bg-emerald-600/20 text-emerald-300 px-2.5 py-1 rounded">{statusMsg}</span>}
-                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Global search..." className="px-2.5 py-1.5 rounded bg-slate-800 text-white text-xs w-36 sm:w-48 border border-slate-700" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Global search (all tabs)..."
+                  className="px-2.5 py-1.5 rounded bg-slate-800 text-white text-xs w-40 sm:w-52 border border-slate-700"
+                />
                 <select value={currency} onChange={(e) => setCurrency(e.target.value)} className="px-2 py-1.5 rounded bg-slate-800 text-white text-xs border border-slate-700">
                   {Object.keys(CURRENCIES).map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
@@ -402,8 +618,28 @@
               </div>
             </header>
 
-            <div className={`flex ${mobileView ? "flex-col" : "flex-col md:flex-row"} min-h-[76vh]`}>
-              {/* Sidebar / Tabs */}
+            {/* Universal Filter Bar (Month, Year, From/To Date Range) */}
+            <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs no-print">
+              <span className="font-semibold text-slate-500">Filter:</span>
+              <select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="px-2 py-1 rounded border text-slate-900">
+                {availableYears.map((y) => <option key={y} value={y}>{y === "ALL" ? "All Years" : y}</option>)}
+              </select>
+              <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className="px-2 py-1 rounded border text-slate-900">
+                {MONTHS.map(([val, label]) => <option key={val} value={val}>{label}</option>)}
+              </select>
+              <label className="flex items-center gap-1">
+                <span>From:</span>
+                <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="px-2 py-1 rounded border text-slate-900" />
+              </label>
+              <label className="flex items-center gap-1">
+                <span>To:</span>
+                <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="px-2 py-1 rounded border text-slate-900" />
+              </label>
+              <button onClick={resetDateFilters} className="px-2.5 py-1 rounded bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold">Reset Filters</button>
+              <span className="ml-auto text-slate-500">{filteredTxns.length} matching records</span>
+            </div>
+
+            <div className={`flex ${mobileView ? "flex-col" : "flex-col md:flex-row"} min-h-[75vh]`}>
               {sidebarOpen && (
                 <aside className={`no-print border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 p-2 flex ${mobileView ? "overflow-x-auto gap-1" : "flex-row md:flex-col overflow-x-auto md:w-52 gap-1 shrink-0"}`}>
                   {TABS.map(([id, label]) => (
@@ -418,27 +654,52 @@
                 </aside>
               )}
 
-              {/* Main Workspace */}
               <main ref={reportRef} className="flex-1 p-4 sm:p-5 space-y-5 overflow-x-hidden">
-                {tab === "dashboard" && (
-                  <>
+                {(tab === "dashboard" || tab === "reports") && (
+                  <div className="space-y-5">
+                    {tab === "reports" && (
+                      <div className="flex flex-wrap gap-2 no-print">
+                        <button onClick={exportExcel} className="px-4 py-2 rounded bg-emerald-700 text-white text-sm font-semibold">Export Excel (.xlsx)</button>
+                        <button onClick={exportPDF} className="px-4 py-2 rounded bg-rose-600 text-white text-sm font-semibold">Export PDF</button>
+                        <button onClick={exportImage} className="px-4 py-2 rounded bg-indigo-600 text-white text-sm font-semibold">Export Image (PNG)</button>
+                        <button onClick={() => window.print()} className="px-4 py-2 rounded bg-slate-700 text-white text-sm font-semibold">Print Report</button>
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                      <Kpi label="Total Credit" value={fmt(metrics.credit)} tone="text-emerald-600" />
-                      <Kpi label="Total Debit" value={fmt(metrics.debit)} tone="text-rose-600" />
-                      <Kpi label="Cashflow Balance" value={fmt(metrics.balance)} tone={metrics.balance >= 0 ? "text-emerald-600" : "text-rose-600"} />
+                      <Kpi label="Filtered Credit" value={fmt(metrics.credit)} tone="text-emerald-600" />
+                      <Kpi label="Filtered Debit" value={fmt(metrics.debit)} tone="text-rose-600" />
+                      <Kpi label="Net Cashflow" value={fmt(metrics.balance)} tone={metrics.balance >= 0 ? "text-emerald-600" : "text-rose-600"} />
                       <Kpi label="Estimated Net Worth" value={fmt(metrics.netWorth)} tone="text-blue-600" />
                     </div>
+
+                    {/* 7 Dynamic Charts */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                      <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-                        <h2 className="font-semibold mb-3">Expense Mix</h2>
-                        <canvas ref={catChartRef}></canvas>
-                      </div>
-                      <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-                        <h2 className="font-semibold mb-3">Monthly Credit vs Debit</h2>
-                        <canvas ref={flowChartRef}></canvas>
+                      <ChartCard title="1. 3D Bar Chart — Monthly Credit vs Debit">
+                        <canvas ref={bar3dRef}></canvas>
+                      </ChartCard>
+                      <ChartCard title="2. Doughnut — Category Expense Share">
+                        <canvas ref={donutRef}></canvas>
+                      </ChartCard>
+                      <ChartCard title="3. Line — Cumulative Net Cashflow Trend">
+                        <canvas ref={lineRef}></canvas>
+                      </ChartCard>
+                      <ChartCard title="4. Horizontal Bar — Category Spend Ranking">
+                        <canvas ref={hbarRef}></canvas>
+                      </ChartCard>
+                      <ChartCard title="5. Radar — Spending Balance Profile">
+                        <canvas ref={radarRef}></canvas>
+                      </ChartCard>
+                      <ChartCard title="6. Polar Area — Payment Mode Distribution">
+                        <canvas ref={polarRef}></canvas>
+                      </ChartCard>
+                      <div className="lg:col-span-2">
+                        <ChartCard title="7. Grouped Bar — Budget vs Actual Spend">
+                          <canvas ref={budgetBarRef}></canvas>
+                        </ChartCard>
                       </div>
                     </div>
-                  </>
+                  </div>
                 )}
 
                 {tab === "ledger" && (
@@ -448,26 +709,21 @@
                       <select value={txnForm.category} onChange={(e) => setTxnForm({ ...txnForm, category: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm">
                         {state.categories.map((c) => <option key={c}>{c}</option>)}
                       </select>
-                      <input type="number" step="0.01" min="0.01" required placeholder="Amount (INR base)" value={txnForm.amount} onChange={(e) => setTxnForm({ ...txnForm, amount: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <input type="number" step="0.01" min="0.01" required placeholder="Amount" value={txnForm.amount} onChange={(e) => setTxnForm({ ...txnForm, amount: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
                       <select value={txnForm.mode} onChange={(e) => setTxnForm({ ...txnForm, mode: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm">
-                        <option value="Debit">Debit</option>
-                        <option value="Credit">Credit</option>
+                        <option value="Debit">Debit</option><option value="Credit">Credit</option>
                       </select>
-                      <select value={txnForm.account} onChange={(e) => setTxnForm({ ...txnForm, account: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm">
-                        {state.accounts.map((a) => <option key={a.id}>{a.name}</option>)}
-                      </select>
+                      <input placeholder="Account" list="accList" value={txnForm.account} onChange={(e) => setTxnForm({ ...txnForm, account: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
+                      <datalist id="accList">{state.accounts.map((a) => <option key={a.id} value={a.name} />)}</datalist>
                       <select value={txnForm.payment} onChange={(e) => setTxnForm({ ...txnForm, payment: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm">
                         <option>UPI</option><option>Bank Transfer</option><option>Credit Card</option><option>Debit Card</option><option>Cash</option><option>Auto-Debit</option>
                       </select>
                       <input placeholder="Notes" value={txnForm.notes} onChange={(e) => setTxnForm({ ...txnForm, notes: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
                       <div className="flex items-center gap-2">
                         <label className="flex items-center gap-1 text-xs">
-                          <input type="checkbox" checked={txnForm.taxDeductible} onChange={(e) => setTxnForm({ ...txnForm, taxDeductible: e.target.checked })} />
-                          Tax flag
+                          <input type="checkbox" checked={txnForm.taxDeductible} onChange={(e) => setTxnForm({ ...txnForm, taxDeductible: e.target.checked })} /> Tax
                         </label>
-                        <button type="submit" className="flex-1 py-2 px-3 rounded bg-emerald-600 text-white text-sm font-semibold">
-                          {editingId !== null ? "Update" : "Save"}
-                        </button>
+                        <button type="submit" className="flex-1 py-2 px-3 rounded bg-emerald-600 text-white text-sm font-semibold">{editingId !== null ? "Update" : "Save"}</button>
                       </div>
                     </form>
 
@@ -496,8 +752,8 @@
                       <table className="w-full text-sm text-left">
                         <thead className="bg-slate-50 dark:bg-slate-800">
                           <tr>
-                            <th className="p-2.5">Date</th><th className="p-2.5">Type</th><th className="p-2.5">Account</th>
-                            <th className="p-2.5">Mode</th><th className="p-2.5">Amount</th><th className="p-2.5">Cr/Dr</th>
+                            <th className="p-2.5">Date</th><th className="p-2.5">Category</th><th className="p-2.5">Account</th>
+                            <th className="p-2.5">Payment</th><th className="p-2.5">Amount</th><th className="p-2.5">Cr/Dr</th>
                             <th className="p-2.5">Notes</th><th className="p-2.5 no-print">Actions</th>
                           </tr>
                         </thead>
@@ -512,11 +768,12 @@
                               <td className={`p-2.5 font-semibold ${t.mode === "Credit" ? "text-emerald-600" : "text-rose-600"}`}>{t.mode}</td>
                               <td className="p-2.5 text-slate-500">{t.notes || "-"}</td>
                               <td className="p-2.5 whitespace-nowrap no-print space-x-1">
-                                <button onClick={() => startEditTxn(t)} className="px-2 py-1 rounded bg-amber-500 text-white text-xs">Edit</button>
-                                <button onClick={() => deleteTxn(t.id)} className="px-2 py-1 rounded bg-rose-600 text-white text-xs">Del</button>
+                                <button onClick={() => { setEditingId(t.id); setTxnForm({ ...t, amount: String(t.amount) }); }} className="px-2 py-1 rounded bg-amber-500 text-white text-xs">Edit</button>
+                                <button onClick={() => setState((s) => ({ ...s, txns: s.txns.filter((x) => x.id !== t.id) }))} className="px-2 py-1 rounded bg-rose-600 text-white text-xs">Del</button>
                               </td>
                             </tr>
                           ))}
+                          {!filteredTxns.length && <tr><td colSpan="8" className="p-6 text-center text-slate-500">No records found for the current filters/search.</td></tr>}
                         </tbody>
                       </table>
                     </div>
@@ -525,7 +782,7 @@
 
                 {tab === "budgets" && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {Object.entries(state.budgets).map(([cat, limit]) => {
+                    {Object.entries(state.budgets).filter(([c]) => !q || c.toLowerCase().includes(q)).map(([cat, limit]) => {
                       const spent = metrics.byCategory[cat] || 0;
                       const pct = Math.min(100, Math.round((spent / Math.max(1, limit)) * 100));
                       return (
@@ -538,6 +795,7 @@
                         </div>
                       );
                     })}
+                    {!Object.keys(state.budgets).length && <p className="text-sm text-slate-500">No budgets saved. Add or restore demo data in Settings.</p>}
                   </div>
                 )}
 
@@ -558,13 +816,13 @@
                       <button className="px-3 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add Rule</button>
                     </form>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {state.recurring.map((r) => (
+                      {state.recurring.filter(matchSearch).map((r) => (
                         <div key={r.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-between items-center">
                           <div>
                             <div className="font-semibold">{r.name}</div>
                             <div className="text-xs text-slate-500">{r.category} • Day {r.day} • {fmt(r.amount)}</div>
                           </div>
-                          <button onClick={() => postRecurring(r)} className="px-3 py-1.5 rounded bg-emerald-600 text-white text-xs font-semibold">Post Now</button>
+                          <button onClick={() => setState((s) => ({ ...s, txns: [{ id: Date.now(), date: new Date().toISOString().slice(0, 10), category: r.category, mode: r.mode, account: s.accounts[0]?.name || "Cash", payment: "Auto-Debit", amount: Number(r.amount), taxDeductible: r.category === "Investments", notes: `Recurring: ${r.name}` }, ...s.txns] }))} className="px-3 py-1.5 rounded bg-emerald-600 text-white text-xs font-semibold">Post</button>
                         </div>
                       ))}
                     </div>
@@ -573,13 +831,14 @@
 
                 {tab === "accounts" && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    {state.accounts.map((a) => (
+                    {state.accounts.filter(matchSearch).map((a) => (
                       <div key={a.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                         <div className="text-xs text-slate-500">{a.type}</div>
-                        <div className="font-semibold text-base">{a.name}</div>
+                        <div className="font-semibold">{a.name}</div>
                         <div className={`text-xl font-bold mt-1 ${a.balance >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{fmt(a.balance)}</div>
                       </div>
                     ))}
+                    {!state.accounts.length && <p className="text-sm text-slate-500">No accounts saved.</p>}
                   </div>
                 )}
 
@@ -598,7 +857,7 @@
                       <button className="px-3 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add Goal</button>
                     </form>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {state.goals.map((g) => {
+                      {state.goals.filter(matchSearch).map((g) => {
                         const pct = Math.min(100, Math.round((g.saved / Math.max(1, g.target)) * 100));
                         return (
                           <div key={g.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
@@ -614,13 +873,14 @@
 
                 {tab === "debts" && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {state.debts.map((d) => (
+                    {state.debts.filter(matchSearch).map((d) => (
                       <div key={d.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                         <div className="font-semibold">{d.name}</div>
                         <div className="text-xs text-slate-500">APR {d.apr}% • EMI {fmt(d.emi)}</div>
                         <div className="text-xl font-bold text-rose-600 mt-2">Remaining: {fmt(d.remaining)}</div>
                       </div>
                     ))}
+                    {!state.debts.length && <p className="text-sm text-slate-500">No debts recorded.</p>}
                   </div>
                 )}
 
@@ -640,7 +900,7 @@
                       <button className="px-3 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add Holding</button>
                     </form>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {state.holdings.map((h) => (
+                      {state.holdings.filter(matchSearch).map((h) => (
                         <div key={h.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                           <div className="font-semibold">{h.name} <span className="text-xs text-slate-500">({h.assetClass})</span></div>
                           <div className="text-sm mt-1">Value: <b>{fmt(h.units * h.currentPrice)}</b> • Cost: {fmt(h.units * h.avgPrice)}</div>
@@ -664,7 +924,7 @@
                       <input placeholder="Shares note" value={splitForm.shares} onChange={(e) => setSplitForm({ ...splitForm, shares: e.target.value })} className="px-3 py-2 rounded border text-slate-900 text-sm" />
                       <button className="px-3 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add Split</button>
                     </form>
-                    {state.splits.map((sp) => (
+                    {state.splits.filter(matchSearch).map((sp) => (
                       <div key={sp.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-between items-center">
                         <div>
                           <div className="font-semibold">{sp.title} — {fmt(sp.total)}</div>
@@ -680,7 +940,7 @@
 
                 {tab === "tax" && (
                   <div className="space-y-4">
-                    <Kpi label="Flagged Tax-Deductible Debits" value={fmt(metrics.taxDeductibleTotal)} tone="text-indigo-600" />
+                    <Kpi label="Flagged Tax-Deductible Debits (Filtered)" value={fmt(metrics.taxDeductibleTotal)} tone="text-indigo-600" />
                     <div className="flex gap-2">
                       <input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="Add custom category..." className="px-3 py-2 rounded border text-slate-900 text-sm" />
                       <button onClick={() => {
@@ -691,23 +951,9 @@
                       }} className="px-4 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Add</button>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {state.categories.map((c) => <span key={c} className="px-3 py-1 rounded-full bg-slate-200 dark:bg-slate-800 text-xs font-medium">{c}</span>)}
-                    </div>
-                  </div>
-                )}
-
-                {tab === "reports" && (
-                  <div className="space-y-4">
-                    <div className="flex flex-wrap gap-2 no-print">
-                      <button onClick={exportExcel} className="px-4 py-2 rounded bg-emerald-700 text-white text-sm font-semibold">Download Excel (.xlsx)</button>
-                      <button onClick={exportPDF} className="px-4 py-2 rounded bg-rose-600 text-white text-sm font-semibold">Download PDF</button>
-                      <button onClick={exportImage} className="px-4 py-2 rounded bg-indigo-600 text-white text-sm font-semibold">Download PNG</button>
-                      <button onClick={() => window.print()} className="px-4 py-2 rounded bg-slate-700 text-white text-sm font-semibold">Print View</button>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <Kpi label="Entries Count" value={String(state.txns.length)} tone="text-slate-900 dark:text-white" />
-                      <Kpi label="Portfolio Market Value" value={fmt(metrics.portfolioValue)} tone="text-emerald-600" />
-                      <Kpi label="Total Debt Remaining" value={fmt(metrics.debtTotal)} tone="text-rose-600" />
+                      {state.categories.filter((c) => !q || c.toLowerCase().includes(q)).map((c) => (
+                        <span key={c} className="px-3 py-1 rounded-full bg-slate-200 dark:bg-slate-800 text-xs font-medium">{c}</span>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -718,10 +964,13 @@
                       <button onClick={exportJSON} className="px-4 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Backup JSON</button>
                       <button onClick={() => importInputRef.current?.click()} className="px-4 py-2 rounded bg-slate-700 text-white text-sm font-semibold">Restore JSON</button>
                       <input ref={importInputRef} type="file" accept="application/json" onChange={importJSON} className="hidden" />
-                      <button onClick={() => { setState(SEED_STATE); notify("Demo data restored"); }} className="px-4 py-2 rounded bg-emerald-600 text-white text-sm font-semibold">Reset Demo Data</button>
-                      <button onClick={() => { if (confirm("Wipe all local storage data?")) setState({ ...SEED_STATE, txns: [] }); }} className="px-4 py-2 rounded bg-rose-600 text-white text-sm font-semibold">Clear All</button>
+                      <button onClick={() => { setState(SEED_STATE); notify("Demo data restored"); }} className="px-4 py-2 rounded bg-emerald-600 text-white text-sm font-semibold">Load Sample Data</button>
+                      <button onClick={clearAllDataCompletely} className="px-4 py-2 rounded bg-rose-600 text-white text-sm font-semibold">Clear ALL Data Completely</button>
                     </div>
-                    <p className="text-xs text-slate-500">Storage key: <code>{STORAGE_KEY}</code>. Export a JSON backup before switching browsers or clearing site data.</p>
+                    <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 text-xs space-y-1">
+                      <div><b>Storage Key:</b> <code>{STORAGE_KEY}</code></div>
+                      <div><b>Stored Monthly Buckets:</b> {Object.keys(state.monthlyArchive || {}).sort().join(", ") || "None"}</div>
+                    </div>
                   </div>
                 )}
               </main>
@@ -736,6 +985,15 @@
         <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800">
           <div className="text-xs text-slate-500">{label}</div>
           <div className={`text-xl font-bold mt-1 ${tone}`}>{value}</div>
+        </div>
+      );
+    }
+
+    function ChartCard({ title, children }) {
+      return (
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+          <h3 className="text-sm font-semibold mb-3">{title}</h3>
+          {children}
         </div>
       );
     }
