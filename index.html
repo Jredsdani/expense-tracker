@@ -8,13 +8,14 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { darkMode: "class" };</script>
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.min.js"></script>
   <style>
     @media print {
       .no-print { display: none !important; }
@@ -32,6 +33,8 @@
     const STORAGE_PREFIX = "jredsdan_tracker_v3_";
     const AUTH_USERS_KEY = "jredsdan_users_v3";
     const AUTH_SESSION_KEY = "jredsdan_session_v3";
+    const FACE_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
+    const FACE_MATCH_THRESHOLD = 0.55;
 
     const CURRENCIES = {
       INR: { symbol: "₹", rate: 1 },
@@ -179,6 +182,16 @@
       return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
     }
 
+    function euclideanDistance(a, b) {
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return Infinity;
+      let sum = 0;
+      for (let i = 0; i < a.length; i++) {
+        const diff = a[i] - b[i];
+        sum += diff * diff;
+      }
+      return Math.sqrt(sum);
+    }
+
     function ComboSelect({ label, value, onChange, options, onAddOption, placeholder }) {
       const [customMode, setCustomMode] = useState(false);
       const [draft, setDraft] = useState("");
@@ -234,9 +247,162 @@
                 className="flex-1 px-2.5 py-2 rounded border text-slate-900 text-sm bg-white"
               />
               <button type="button" onClick={commitDraft} className="px-2.5 py-2 rounded bg-emerald-600 text-white text-xs font-semibold">Add</button>
-              <button type="button" onClick={() => setCustomMode(false)} className="px-2 py-2 rounded bg-slate-400 text-white text-xs">✕</button>
+              <button type="button" onClick={() => setCustomMode(false)} className="px-2.5 py-2 rounded bg-slate-400 text-white text-xs">✕</button>
             </div>
           )}
+        </div>
+      );
+    }
+
+    function FaceModal({ mode, username, onClose, onCaptureDescriptor }) {
+      const videoRef = useRef(null);
+      const streamRef = useRef(null);
+      const [status, setStatus] = useState("Loading face models...");
+      const [busy, setBusy] = useState(true);
+      const [faceDetected, setFaceDetected] = useState(false);
+      const rafRef = useRef(null);
+
+      const stopCamera = () => {
+        if (rafRef.current) cancelAnimationFrame(rafRef.current);
+        if (streamRef.current) {
+          streamRef.current.getTracks().forEach((t) => t.stop());
+          streamRef.current = null;
+        }
+      };
+
+      useEffect(() => {
+        let active = true;
+
+        const init = async () => {
+          try {
+            if (!window.faceapi) throw new Error("Face recognition library failed to load.");
+            if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access is not supported in this browser.");
+
+            await Promise.all([
+              faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL),
+              faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_URL),
+              faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL)
+            ]);
+
+            if (!active) return;
+            setStatus("Starting camera...");
+
+            const stream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+              audio: false
+            });
+            streamRef.current = stream;
+
+            if (videoRef.current) {
+              videoRef.current.srcObject = stream;
+              await videoRef.current.play();
+            }
+
+            if (!active) return;
+            setBusy(false);
+            setStatus(mode === "enroll" ? "Center your face and tap Enroll Face." : "Center your face and tap Verify Face.");
+
+            const detectLoop = async () => {
+              if (!active || !videoRef.current || videoRef.current.readyState < 2) {
+                rafRef.current = requestAnimationFrame(detectLoop);
+                return;
+              }
+              const detection = await faceapi.detectSingleFace(
+                videoRef.current,
+                new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })
+              );
+              if (active) setFaceDetected(Boolean(detection));
+              rafRef.current = requestAnimationFrame(detectLoop);
+            };
+            rafRef.current = requestAnimationFrame(detectLoop);
+          } catch (err) {
+            if (active) {
+              setBusy(false);
+              setStatus(err?.message || "Unable to initialize camera or face models.");
+            }
+          }
+        };
+
+        init();
+        return () => {
+          active = false;
+          stopCamera();
+        };
+      }, [mode]);
+
+      const captureDescriptor = async () => {
+        if (!videoRef.current) return;
+        setBusy(true);
+        setStatus("Scanning facial landmarks...");
+        try {
+          const result = await faceapi
+            .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+            .withFaceLandmarks()
+            .withFaceDescriptor();
+
+          if (!result?.descriptor) {
+            setStatus("No clear face detected. Improve lighting and try again.");
+            setBusy(false);
+            return;
+          }
+          const descriptor = Array.from(result.descriptor);
+          stopCamera();
+          onCaptureDescriptor(descriptor);
+        } catch {
+          setStatus("Face scan failed. Please try again.");
+          setBusy(false);
+        }
+      };
+
+      return (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
+          <div className="bg-white text-slate-900 rounded-2xl max-w-md w-full p-4 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base">
+                  {mode === "enroll" ? "Enroll Face ID" : "Verify Face ID"}
+                </h3>
+                <p className="text-xs text-slate-500">Account: {username}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => { stopCamera(); onClose(); }}
+                className="px-2.5 py-1 rounded bg-slate-200 text-sm font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="relative rounded-xl overflow-hidden bg-slate-950 aspect-[4/3]">
+              <video ref={videoRef} playsInline muted className="w-full h-full object-cover scale-x-[-1]" />
+              <div className={`pointer-events-none absolute inset-6 rounded-full border-2 ${faceDetected ? "border-emerald-400" : "border-white/50"}`} />
+            </div>
+
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-600">{status}</span>
+              <span className={`font-semibold ${faceDetected ? "text-emerald-600" : "text-amber-600"}`}>
+                {faceDetected ? "Face locked" : "Looking for face"}
+              </span>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={busy || !faceDetected}
+                onClick={captureDescriptor}
+                className="flex-1 py-2.5 rounded-lg bg-blue-600 disabled:bg-slate-400 text-white text-sm font-semibold"
+              >
+                {mode === "enroll" ? "Save Face ID" : "Login with Face ID"}
+              </button>
+              <button
+                type="button"
+                onClick={() => { stopCamera(); onClose(); }}
+                className="px-4 py-2.5 rounded-lg bg-slate-200 text-sm font-semibold"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
         </div>
       );
     }
@@ -247,6 +413,7 @@
       const [password, setPassword] = useState("");
       const [msg, setMsg] = useState("");
       const [biometricSupported, setBiometricSupported] = useState(false);
+      const [faceModalMode, setFaceModalMode] = useState(null); // "enroll" | "verify" | null
 
       useEffect(() => {
         setBiometricSupported(Boolean(window.PublicKeyCredential && window.isSecureContext));
@@ -255,6 +422,10 @@
       const getUsers = () => {
         try { return JSON.parse(localStorage.getItem(AUTH_USERS_KEY) || "{}"); }
         catch { return {}; }
+      };
+
+      const saveUsers = (users) => {
+        localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(users));
       };
 
       const handleSubmit = async (e) => {
@@ -272,8 +443,8 @@
             setMsg("Username already exists. Switch to Login.");
             return;
           }
-          users[u] = { hash, createdAt: new Date().toISOString(), bioCredId: null };
-          localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(users));
+          users[u] = { hash, createdAt: new Date().toISOString(), bioCredId: null, faceDescriptor: null };
+          saveUsers(users);
           localStorage.setItem(AUTH_SESSION_KEY, u);
           onAuthenticated(u);
         } else {
@@ -312,7 +483,7 @@
             });
             const rawId = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)));
             users[u].bioCredId = rawId;
-            localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(users));
+            saveUsers(users);
             localStorage.setItem(AUTH_SESSION_KEY, u);
             onAuthenticated(u);
           } else {
@@ -328,17 +499,73 @@
             localStorage.setItem(AUTH_SESSION_KEY, u);
             onAuthenticated(u);
           }
-        } catch (err) {
+        } catch {
           setMsg("Fingerprint verification cancelled or unavailable on this browser.");
         }
       };
+
+      const openFaceAuth = () => {
+        const u = username.trim().toLowerCase();
+        const users = getUsers();
+        if (!u) {
+          setMsg("Enter your username first.");
+          return;
+        }
+        if (mode === "register") {
+          if (!users[u]) {
+            setMsg("Create the account with a password first, or switch to Login to enroll Face ID.");
+            return;
+          }
+          setMsg("");
+          setFaceModalMode("enroll");
+          return;
+        }
+        if (!users[u]) {
+          setMsg("Account not found. Create an account first.");
+          return;
+        }
+        setMsg("");
+        setFaceModalMode(users[u].faceDescriptor ? "verify" : "enroll");
+      };
+
+      const handleFaceDescriptor = (descriptor) => {
+        const u = username.trim().toLowerCase();
+        const users = getUsers();
+        const user = users[u];
+        setFaceModalMode(null);
+
+        if (!user) {
+          setMsg("User record not found.");
+          return;
+        }
+
+        if (faceModalMode === "enroll" || !user.faceDescriptor) {
+          user.faceDescriptor = descriptor;
+          user.faceEnrolledAt = new Date().toISOString();
+          saveUsers(users);
+          localStorage.setItem(AUTH_SESSION_KEY, u);
+          onAuthenticated(u);
+          return;
+        }
+
+        const distance = euclideanDistance(user.faceDescriptor, descriptor);
+        if (distance <= FACE_MATCH_THRESHOLD) {
+          localStorage.setItem(AUTH_SESSION_KEY, u);
+          onAuthenticated(u);
+        } else {
+          setMsg(`Face did not match (distance ${distance.toFixed(2)}). Try again or use password.`);
+        }
+      };
+
+      const normalizedUser = username.trim().toLowerCase();
+      const existingUser = getUsers()[normalizedUser];
 
       return (
         <div className="min-h-screen flex items-center justify-center bg-slate-900 p-4">
           <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 space-y-4">
             <div>
               <h1 className="text-xl font-bold text-slate-900">{APP_NAME}</h1>
-              <p className="text-xs text-slate-500 mt-1">Local account vault • Username/Password + WebAuthn Fingerprint</p>
+              <p className="text-xs text-slate-500 mt-1">Local account vault • Password + Passkey + Face Recognition</p>
             </div>
             <div className="flex gap-2 bg-slate-100 p-1 rounded-lg">
               <button type="button" onClick={() => { setMode("login"); setMsg(""); }} className={`flex-1 py-1.5 rounded text-sm font-semibold ${mode === "login" ? "bg-blue-600 text-white" : "text-slate-600"}`}>Login</button>
@@ -351,12 +578,28 @@
                 {mode === "register" ? "Create Account & Enter" : "Login"}
               </button>
             </form>
-            <button type="button" onClick={handleFingerprintLogin} className="w-full py-2.5 rounded-lg bg-slate-800 text-white font-semibold text-sm">
-              👆 Enroll / Login with Fingerprint (Passkey)
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="button" onClick={handleFingerprintLogin} className="py-2.5 px-3 rounded-lg bg-slate-800 text-white font-semibold text-xs sm:text-sm">
+                👆 Fingerprint
+              </button>
+              <button type="button" onClick={openFaceAuth} className="py-2.5 px-3 rounded-lg bg-indigo-600 text-white font-semibold text-xs sm:text-sm">
+                🙂 {existingUser?.faceDescriptor ? "Face ID Login" : "Enroll Face ID"}
+              </button>
+            </div>
             {msg && <p className="text-xs text-rose-600 font-medium">{msg}</p>}
-            <p className="text-[11px] text-slate-400">Note: Passkeys require HTTPS (like GitHub Pages) and a biometric-capable device. Passwords are SHA-256 hashed locally.</p>
+            <p className="text-[11px] text-slate-400">
+              Face recognition runs locally in your browser and stores only a numeric face descriptor in localStorage (no server upload). Keep a password as backup.
+            </p>
           </div>
+
+          {faceModalMode && (
+            <FaceModal
+              mode={faceModalMode}
+              username={normalizedUser}
+              onClose={() => setFaceModalMode(null)}
+              onCaptureDescriptor={handleFaceDescriptor}
+            />
+          )}
         </div>
       );
     }
@@ -370,7 +613,7 @@
     }
 
     function Workspace({ currentUser, onLogout }) {
-      const [confirmModal, setConfirmModal] = useState(null); // { title, message, onConfirm }
+      const [confirmModal, setConfirmModal] = useState(null);
       const userKey = STORAGE_PREFIX + currentUser;
 
       const [data, setData] = useState(() => {
@@ -401,7 +644,6 @@
       const [editingId, setEditingId] = useState(null);
       const [statusMsg, setStatusMsg] = useState("");
 
-      // Forms
       const [txnForm, setTxnForm] = useState({
         date: new Date().toISOString().slice(0, 10),
         category: "Food & Dining",
@@ -446,6 +688,8 @@
         setStatusMsg(msg);
         setTimeout(() => setStatusMsg(""), 3000);
       };
+
+      const logAudit = (action) => ({ id: Date.now() + Math.random(), ts: new Date().toISOString().slice(0, 16).replace("T", " "), action });
 
       const selectPhotoFolder = async () => {
         if (!window.showDirectoryPicker) {
@@ -503,8 +747,6 @@
         };
         reader.readAsDataURL(file);
       };
-
-      const logAudit = (action) => ({ id: Date.now() + Math.random(), ts: new Date().toISOString().slice(0, 16).replace("T", " "), action });
 
       useEffect(() => {
         const archive = {};
@@ -695,7 +937,7 @@
       const requestLoadSampleData = () => {
         setConfirmModal({
           title: "Load Sample Data?",
-          message: "This will replace your current workspace records for user \"" + currentUser + "\" with JredsDan sample transactions, accounts, debts, budgets, and reports.",
+          message: `This will replace your current workspace records for user "${currentUser}" with JredsDan sample transactions, accounts, debts, budgets, and reports.`,
           onConfirm: () => {
             setData({ ...SAMPLE_DATA, auditLog: [logAudit("Loaded sample dataset after confirmation")] });
             setConfirmModal(null);
@@ -707,7 +949,7 @@
       const requestClearAllData = () => {
         setConfirmModal({
           title: "Clear ALL Data Completely?",
-          message: "This permanently deletes EVERY transaction, account, debt, budget, goal, investment, split, subscription, receipt, and custom option for \"" + currentUser + "\".",
+          message: `This permanently deletes EVERY transaction, account, debt, budget, goal, investment, split, subscription, receipt, and custom option for "${currentUser}".`,
           onConfirm: () => {
             localStorage.removeItem(userKey);
             setData(EMPTY_DATA);
@@ -756,7 +998,7 @@
                 <button onClick={() => setSidebarOpen(!sidebarOpen)} className="px-2.5 py-1.5 rounded bg-slate-800 text-sm">☰</button>
                 <div>
                   <div className="font-bold text-base leading-tight">{APP_NAME}</div>
-                  <div className="text-[11px] text-slate-400">User: {currentUser} • 19 Modules • 7 Charts</div>
+                  <div className="text-[11px] text-slate-400">User: {currentUser} • 20 Tabs • 7 Charts</div>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1109,7 +1351,6 @@
                   </div>
                 )}
 
-                {/* 6 Additional Menu Options (inspired by Monarch/YNAB/PocketGuard) */}
                 {tab === "subscriptions" && (
                   <div className="space-y-4">
                     <form onSubmit={(e) => {
@@ -1182,7 +1423,6 @@
                         <button type="button" onClick={() => cameraInputRef.current?.click()} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold">📸 Take Photo</button>
                         <button type="button" onClick={() => galleryInputRef.current?.click()} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold">🖼️ Choose from Gallery</button>
                       </div>
-                      <p className="text-[11px] text-slate-500">Tip: On desktop Chrome/Edge, click <b>Link Local Folder</b> to automatically save copies into a separate folder on your computer. On mobile browsers (which block direct folder access for security), photos are stored inside this app's local storage so you can view or download them anytime.</p>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1265,7 +1505,6 @@
                   </div>
                 )}
 
-                {/* Dedicated Customize Menu */}
                 {tab === "customize" && (
                   <div className="space-y-5 max-w-3xl">
                     <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
@@ -1303,12 +1542,28 @@
                     <div className="flex flex-wrap gap-2">
                       <button onClick={() => {
                         const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-                        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `jredsdan-${currentUser}-backup.json`; a.click();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `jredsdan-${currentUser}-backup.json`;
+                        a.click();
+                        setTimeout(() => URL.revokeObjectURL(url), 1000);
                       }} className="px-4 py-2 rounded bg-blue-600 text-white text-sm font-semibold">Backup JSON</button>
                       <button onClick={() => importRef.current?.click()} className="px-4 py-2 rounded bg-slate-700 text-white text-sm font-semibold">Restore JSON</button>
                       <input ref={importRef} type="file" accept="application/json" className="hidden" onChange={(e) => {
                         const f = e.target.files?.[0]; if (!f) return;
-                        const r = new FileReader(); r.onload = () => { try { setData({ ...EMPTY_DATA, ...JSON.parse(String(r.result)) }); notify("Restored"); } catch { alert("Invalid JSON"); } }; r.readAsText(f);
+                        const r = new FileReader();
+                        r.onload = () => {
+                          try {
+                            const parsed = JSON.parse(String(r.result));
+                            setData({ ...EMPTY_DATA, ...parsed, options: { ...DEFAULT_OPTIONS, ...(parsed.options || {}) } });
+                            notify("Restored");
+                          } catch {
+                            alert("Invalid JSON");
+                          }
+                        };
+                        r.readAsText(f);
+                        e.target.value = "";
                       }} />
                       <button onClick={requestLoadSampleData} className="px-4 py-2 rounded bg-emerald-600 text-white text-sm font-semibold">Load Sample Data</button>
                       <button onClick={requestClearAllData} className="px-4 py-2 rounded bg-rose-600 text-white text-sm font-semibold">Clear ALL Data</button>
